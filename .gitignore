@@ -1,0 +1,11 @@
+build
+.vscode
+savedata
+
+# 動作確認用にプロジェクトルートへ置く実行環境一式
+krkrZ.exe
+libEGL.dll
+libGLESv2.dll
+
+# サンプルが書き出すスクリーンショット
+data/*.png

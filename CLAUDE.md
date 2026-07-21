@@ -1,0 +1,140 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A kirikiri Z (吉里吉里Z) plugin (`krkreffekseer.dll`) that plays [Effekseer](https://effekseer.github.io/)
+effect projects (`.efk` / `.efkefc`) on the **OpenGL ES context supplied by the host**.
+The plugin never creates a GL/EGL context of its own — it receives a `GLGetProcAddress`
+function pointer from a host object (e.g. `GLESAdaptor` of the sibling `../gles` plugin)
+and renders into whatever is current.
+
+The TJS class layout deliberately mirrors the M2Motion plugin (`../motion`):
+`EffekseerDevice` (per GL context) / `EffekseerEffect` (shared resource) /
+`EffekseerPlayer` (one playing instance).
+
+## Build
+
+```sh
+git submodule update --init external/Effekseer
+cmake --preset x64-windows           # or x86-windows
+cmake --build build/x64-windows --config Release
+```
+
+`Makefile` wraps the same (`make prebuild` / `make build` / `make clean`), auto-selecting
+the preset from the OS. `VCPKG_ROOT` must be set. There is **no unit test suite and no
+linter**; `manual.tjs` is API documentation, not runnable. `data/startup.tjs` *is* runnable
+and is the actual smoke test (see "Verifying" below).
+
+The `x86-windows` preset uses `"architecture": {"strategy": "external"}`, so CMake does
+**not** switch toolchains — configure and build it from an x86 developer environment
+(`vcvarsall.bat x86`). Building it from an x64 shell silently produces an x64 DLL in
+`build/x86-windows/`, and kirikiri Z then fails with "プラグインを読み込めません".
+Check with `dumpbin /headers <dll> | findstr machine`.
+
+## Verifying
+
+`data/startup.tjs` renders a sample effect through `krkrgles.dll` and can screenshot itself:
+
+```sh
+krkrZ.exe -readencoding=UTF-8 -shot=verify.png -forcelog
+```
+
+It writes `data/verify.png` (effect composited over a reference grid) and exits;
+the engine log lands in `savedata/krkr.console.log`. Requires, in the project root:
+32-bit `krkrZ.exe`, ANGLE's `libEGL.dll` / `libGLESv2.dll`, and an x86 build of both
+`../gles` (`krkrgles.dll`) and this plugin. `-readencoding=UTF-8` is mandatory — the
+script is UTF-8 and kirikiri defaults to Shift_JIS.
+
+Sibling directories required (not vendored): `../tp_stub` (provides `krkrz.cmake` and the
+`krkrz_plugin()` macro; override with `-DTPSTUB_DIR=`) and `../ncbind`.
+
+Both `x64-windows` and `x86-windows` must keep building — kirikiri Z ships as 32-bit in
+many projects, and the 32-bit path is the one where the `khrplatform.h` typedef fix matters.
+
+## Architecture
+
+### Getting Effekseer onto GLES without patching it
+
+This is the crux of the project. Effekseer's GL renderer, when `_WIN32` is defined, is
+hard-wired to desktop GL: it includes `<GL/gl.h>`, `#pragma comment(lib, "opengl32.lib")`,
+and resolves every extension through `wglGetProcAddress`. None of that works against
+kirikiri's ANGLE-backed GLES 3 context.
+
+`cmake/EffekseerLib.cmake` builds the Effekseer runtime as three targets
+(`efk_core` / `efk_renderer_common` / `efk_renderer_gl`) from the submodule sources —
+**not** via the upstream `CMakeLists.txt`, which drags in Tool/Examples/DX/Vulkan/LLGI —
+and applies three substitutions. Nothing under `external/Effekseer/` is modified:
+
+1. `compat/` goes first on the include path, so `<GLES3/gl3.h>` and `<GL/gl.h>` resolve to
+   shims that pull in `glad/gles2.h`. Every GL call becomes a glad function pointer.
+   (`<GL/gl.h>` still matters even in the GLES3 configuration because
+   `EffekseerRendererGL.Base.h` includes `<GL/glu.h>`, which includes `<GL/gl.h>`.)
+2. `compat/EffekseerGLHook.h` is force-included (`/FI`) into `efk_renderer_gl` and macro-
+   replaces `wglGetProcAddress` with `TVPEffekseerGLGetProcAddress` (`src/GLHook.cpp`).
+   The header includes `windows.h` *before* defining the macro, so wingdi's own declaration
+   stays intact and only call sites are rewritten.
+3. `__EFFEKSEER_RENDERER_GLES3__` is defined `PUBLIC`, which trips Effekseer's existing
+   guards around desktop-only calls (`glDrawBuffer` in `GraphicsDevice.cpp`). It must be
+   `PUBLIC` because the plugin's own TUs include the same headers and have to agree.
+
+Note that even with `__EFFEKSEER_RENDERER_GLES3__` defined, `GLExtension.cpp` still takes
+its `#if _WIN32` branch for the actual proc loading — that is intentional and is exactly
+the path the `/FI` hook intercepts.
+
+Verification that this worked: `dumpbin /dependents` on the built DLL lists only
+`KERNEL32.dll`. If `opengl32.dll`, `libGLESv2.dll`, or `libEGL.dll` ever appear there,
+one of the three substitutions has broken.
+
+### Things that bite
+
+- **The host's offscreen buffer has an uninitialized depth attachment.** `krkrgles`'
+  `capture()` clears colour and stencil but *not* depth, and its FBO carries a
+  `GL_DEPTH24_STENCIL8` renderbuffer. Effect nodes authored with ZTest on then fail the
+  depth comparison and **nothing renders at all — with no GL errors**. `onBeginScene()`
+  clears depth to 1.0 for this reason (`clearDepth` property). This cost a long debugging
+  session; if effects ever go invisible again, check depth state first.
+- **`krkrgles` readback does not preserve alpha** — the destination layer comes back with
+  A=0 even for an opaque clear. Composite the result with `ltAdditive` / `omAdditive`.
+
+- **`glMapBuffer` does not exist in GLES**, but Effekseer marks it `GET_PROC_REQ` and
+  aborts initialization when it fails to resolve. `TVPEffekseerGLGetProcAddress` retries
+  with `OES`/`EXT`/`ANGLE`/`ARB`/`NV` suffixes and, as a last resort, hands back a stub
+  for `glMapBuffer`. This is safe only because `GLExt::IsSupportedMapBuffer()` is dead code
+  in the renderer (only `IsSupportedBufferRange()` is consulted) — recheck if that changes.
+- **Update/draw ordering.** `Manager::DrawHandle` reads `renderingDrawSetMaps_`, the
+  snapshot produced by `Flip()` (called from `BeginUpdate`/`Update`). So parameters must be
+  pushed to the handle *before* the update, and nothing shows until the first update after
+  `play()`. That is why every placement setter in `EffekseerPlayer` calls `applyMatrix()`
+  immediately rather than deferring to `render()`.
+- **Coordinate mapping.** Placement is in **screen-centre-origin pixels** (X right, Y down),
+  matching the M2Motion and Live2D plugins — not kirikiri's top-left layer coordinates.
+  Centre-origin `(x, y)` ↔ Effekseer world `(x, -y)`, and the default camera sits at
+  `(0, 0, d)` so no offset is needed in the model matrix. The 2×2 part of the placement
+  affine is conjugated by `diag(1,-1)`, which preserves the determinant — the effect is not
+  mirrored, only re-oriented. See `applyMatrix()` / `updateMatrices()`.
+- **`OrthographicRH` from Effekseer maps z to 0..1 (D3D convention).** GL wants -1..1, so
+  `MakeOrthographicRH_OpenGL()` in `Effect.cpp` builds the ortho matrix by hand. Perspective
+  uses Effekseer's own `PerspectiveFovRH_OpenGL`.
+- **ncbind requires the declared argument count.** `doInvoke` rejects calls with
+  `numparams < ArgsCount`, so C++ default arguments do *not* become optional TJS arguments.
+  Optional parameters (`load(file[, magnification])`, `play([startFrame])`) are implemented
+  as `RawCallback` handlers that inspect `numparams` themselves.
+- **`iTJSBinaryStream::GetPosition()` is declared but not defined in tp_stub.** `KrkrFileReader`
+  tracks the position itself.
+- **Device rebuilds invalidate resources.** `setCapacity()` / `premultipliedAlpha` destroy
+  and recreate the manager and renderer. `EffekseerDevice` carries a generation counter;
+  `EffekseerEffect` records it at load time and drops its `EffectRef` when it no longer
+  matches, so stale effects fail cleanly instead of crashing.
+- **Vendored glad is modified** in two places (32-bit `khronos_ssize_t`, standalone loader
+  disabled). Both are commented in-file and listed in README.md. Re-generating glad means
+  re-applying them.
+
+### File map
+
+- `src/Effect.{h,cpp}` — the three TJS classes and all ncbind registration
+- `src/EffectFile.{h,cpp}` — `Effekseer::FileInterface` over `TVPCreateStream` (XP3-aware)
+- `src/GLHook.{h,cpp}` — glad load + `wglGetProcAddress` replacement
+- `compat/` — include shims and the `/FI` hook header
+- `cmake/EffekseerLib.cmake` — Effekseer runtime build definition

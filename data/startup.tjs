@@ -1,0 +1,214 @@
+/**
+ * krkreffekseer 動作確認用サンプル
+ *
+ * 使い方:
+ *   1. プロジェクトルートに krkrZ.exe (x86) と ANGLE の libEGL.dll / libGLESv2.dll を置く
+ *   2. krkrgles.dll と krkreffekseer.dll を x86 でビルドしておく
+ *   3. krkrZ.exe -readencoding=UTF-8 で起動する
+ *      (このスクリプトは UTF-8 なので -readencoding の指定が必要)
+ *
+ *   -shot=out.png … 60 フレーム進めた結果を PNG 保存して終了する (自動確認用)
+ *
+ * 操作:
+ *   矢印キー … エフェクトの表示位置を移動
+ *   Z / X    … 拡大 / 縮小
+ *   A / S    … 回転
+ *   Space    … 再生し直し
+ *   P        … 平行投影 / 透視投影 の切り替え
+ *   Enter    … 現在の画面を shot.png へ保存
+ */
+
+// --- プラグイン ------------------------------------------------------------
+// OpenGL ES コンテキストの提供元 (旧 gles.dll)
+Plugins.link("../../gles/build/x86-windows/Release/krkrgles.dll");
+Plugins.link("../build/x86-windows/Release/krkreffekseer.dll");
+
+// --- サンプルエフェクト ----------------------------------------------------
+// Effekseer 本体リポジトリ同梱のサンプル。
+// テクスチャ等はエフェクトファイルからの相対パスで解決される。
+var EFFECT_FILE = "../external/Effekseer/Examples/Resources/Laser01.efkefc";
+
+// Effekseer のエフェクトは 3D ワールド単位で作られているため、
+// 吉里吉里のピクセル座標へ載せるには読み込み時に拡大しておく。
+var EFFECT_MAGNIFICATION = 40;
+
+var SCREEN_W = 1280;
+var SCREEN_H = 720;
+
+class EffekseerSample extends Window
+{
+    var adaptor;    // GLESAdaptor    (OpenGL ES コンテキスト提供元)
+    var device;     // EffekseerDevice
+    var player;     // EffekseerPlayer
+    var back;       // 背景レイヤ (位置確認用のグリッド)
+    var dest;       // エフェクト描画結果を受けるレイヤ
+    var timer;
+    var lastTick;
+    var frameCount = 0;
+    var shotName;
+
+    function EffekseerSample()
+    {
+        super.Window();
+        caption = "krkreffekseer sample";
+        setInnerSize(SCREEN_W, SCREEN_H);
+
+        // 位置が分かるようにグリッドを敷いた背景
+        // 親を null にした最初のレイヤがプライマリレイヤになる
+        back = new Layer(this, null);
+        back.setImageSize(SCREEN_W, SCREEN_H);
+        back.setSize(SCREEN_W, SCREEN_H);
+        back.setPos(0, 0);
+        drawGrid(back);
+        back.visible = true;
+        add(back);
+
+        // エフェクトの描画結果を受けるレイヤ。
+        // krkrgles の読み戻しはα値を保持しないため加算合成で重ねる。
+        // (エフェクトは加算系の絵作りが多いので実用上もこれが自然)
+        dest = new Layer(this, back);
+        dest.setImageSize(SCREEN_W, SCREEN_H);
+        dest.setSize(SCREEN_W, SCREEN_H);
+        dest.setPos(0, 0);
+        dest.type = ltAdditive;
+        dest.visible = true;
+        add(dest);
+
+        // --- GLES コンテキストの用意 ---------------------------------
+        // Effekseer 関連は破棄順序 (player → device → adaptor) が決まっているので
+        // Window.add には任せず finalize で明示的に invalidate する
+        adaptor = new GLESAdaptor(this);
+        adaptor.setScreenSize(SCREEN_W, SCREEN_H);
+        adaptor.makeCurrent();
+
+        // --- Effekseer の初期化 --------------------------------------
+        // 生成時のコンテキストがそのまま使われるので makeCurrent 後に生成する
+        device = new EffekseerDevice(adaptor);
+        Debug.message("EffekseerDevice ready: " + device.deviceInfo.instanceMax
+                      + " instances / VAO=" + device.deviceInfo.vertexArrayObject);
+
+        player = new EffekseerPlayer(device);
+        player.load(EFFECT_FILE, EFFECT_MAGNIFICATION);
+
+        // 配置は画面中央が原点 (X右 / Y下 / ピクセル)。(0,0) で画面中央。
+        player.setCoord(0, 0);
+        player.play();
+
+        lastTick = System.getTickCount();
+        shotName = System.getArgument("-shot");
+
+        timer = new Timer(this, "onFrame");
+        timer.interval = 16;
+        timer.enabled = true;
+        add(timer);
+    }
+
+    // 100px 刻みのグリッドと中心線
+    function drawGrid(layer)
+    {
+        layer.fillRect(0, 0, SCREEN_W, SCREEN_H, 0xFF102030);
+        for (var x = 0; x < SCREEN_W; x += 100)
+            layer.fillRect(x, 0, 1, SCREEN_H, 0xFF203040);
+        for (var y = 0; y < SCREEN_H; y += 100)
+            layer.fillRect(0, y, SCREEN_W, 1, 0xFF203040);
+        layer.fillRect(SCREEN_W / 2, 0, 1, SCREEN_H, 0xFF405060);
+        layer.fillRect(0, SCREEN_H / 2, SCREEN_W, 1, 0xFF405060);
+    }
+
+    function onFrame()
+    {
+        var now  = System.getTickCount();
+        var tick = now - lastTick;
+        lastTick = now;
+        if (tick > 100) tick = 100;   // 停止していた場合に飛びすぎないように
+
+        // --- 更新 ----------------------------------------------------
+        // 配置系の変更は progress より前に行うこと
+        player.progress(tick);
+
+        // 再生が終わっていたら頭から流し直す
+        if (!player.playing) player.play();
+
+        // --- 描画 ----------------------------------------------------
+        // capture のコールバックは GLESAdaptor のコンテキストで実行されるため、
+        // このクラスのメンバは見えない。必要なものは param 経由で渡す。
+        adaptor.capture(dest, onRender, this, 0x00000000);
+        dest.update();
+
+        frameCount++;
+
+        // -shot=xxx.png 指定時: 60 フレーム進めた絵を保存して終了する
+        if (shotName !== void && frameCount >= 60) {
+            timer.enabled = false;
+            Debug.message("playing=" + player.playing
+                          + " instances=" + player.instanceCount
+                          + " drawcall=" + device.drawCallCount
+                          + " vertex=" + device.drawVertexCount);
+            saveShot(shotName);
+            System.exit(0);
+        }
+    }
+
+    function onRender(w, h, self)
+    {
+        self.device.onBeginScene(w, h);
+        self.player.render();
+        self.device.onEndScene();
+    }
+
+    function saveShot(name)
+    {
+        // 背景と合成した見た目で保存する
+        // (親を null にするとプライマリレイヤ扱いになってしまうので back の子にする)
+        var shot = new Layer(this, back);
+        shot.visible = false;
+        shot.setImageSize(SCREEN_W, SCREEN_H);
+        shot.setSize(SCREEN_W, SCREEN_H);
+        shot.copyRect(0, 0, back, 0, 0, SCREEN_W, SCREEN_H);
+        shot.operateRect(0, 0, dest, 0, 0, SCREEN_W, SCREEN_H, omAdditive);
+        shot.saveLayerImage(name, "png24");
+        invalidate shot;
+        Debug.message("saved: " + name);
+    }
+
+    function onKeyDown(key, shift)
+    {
+        switch (key) {
+        case VK_LEFT:   player.left  -= 20; break;
+        case VK_RIGHT:  player.left  += 20; break;
+        case VK_UP:     player.top   -= 20; break;
+        case VK_DOWN:   player.top   += 20; break;
+        case VK_Z:      player.setZoom(player.zoomX * 1.2, player.zoomY * 1.2); break;
+        case VK_X:      player.setZoom(player.zoomX / 1.2, player.zoomY / 1.2); break;
+        case VK_A:      player.angle -= 10; break;
+        case VK_S:      player.angle += 10; break;
+        case VK_SPACE:  player.play(); break;
+        case VK_P:
+            if (device.projectionMode == EffekseerDevice.EffekseerProjectionPerspective) {
+                device.setOrthographic(1, 10000);
+                Debug.message("projection: orthographic");
+            } else {
+                device.setPerspective(45, 1, 10000);
+                Debug.message("projection: perspective");
+            }
+            break;
+        case VK_RETURN: saveShot("shot.png"); break;
+        default:
+            super.onKeyDown(key, shift);
+            return;
+        }
+    }
+
+    function finalize()
+    {
+        if (timer !== void) timer.enabled = false;
+        // 破棄順序: player → device → adaptor
+        invalidate player  if player  !== void;
+        invalidate device  if device  !== void;
+        invalidate adaptor if adaptor !== void;
+        super.finalize(...);
+    }
+}
+
+var win = new EffekseerSample();
+win.visible = true;

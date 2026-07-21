@@ -1,0 +1,462 @@
+/**
+ * krkreffekseer.dll — 吉里吉里Z 用 Effekseer プラグイン API リファレンス
+ *
+ * Effekseer (https://effekseer.github.io/) で作成したエフェクトプロジェクト
+ * (.efk / .efkefc) を、吉里吉里が用意した OpenGL ES コンテキスト上で再生する。
+ *
+ * クラス構成は M2Motion プラグイン (krkrmotion) に準じる。
+ *
+ *   EffekseerDevice … GLコンテキストごとに 1 つ生成。全体の更新と描画を挟む。
+ *   EffekseerEffect … 読み込み済みのエフェクト素材。複数プレイヤーで共有可能。
+ *   EffekseerPlayer … エフェクト 1 インスタンスの再生・配置・描画。
+ *
+ * ---------------------------------------------------------------------------
+ * 座標系
+ * ---------------------------------------------------------------------------
+ * 配置に使う座標は「画面中央が原点」のピクセル座標。
+ * M2Motion (krkrmotion) や Live2D プラグインと同じ流儀。
+ *   ・画面中央が (0,0)、X は右、Y は下が正、単位はピクセル
+ *   ・onBeginScene(width, height) で渡したサイズが画面全体に対応する
+ *     (1280x720 なら左上が (-640,-360)、右下が (640,360))
+ * Effekseer 内部は右手系 Y-up だが、プラグイン側で対応付けを行うので、
+ * エディタで「上へ飛ぶ」ように作ったエフェクトは画面でも上へ飛ぶ。
+ *
+ * 吉里吉里のレイヤ座標 (左上原点) から持ってくる場合は
+ *     player.setCoord(layerX - screenWidth/2, layerY - screenHeight/2);
+ * のように中心を引く。
+ *
+ * Z は奥行き。既定の平行投影では見た目に影響せず、描画順にのみ効く。
+ * setPerspective() で透視投影にすると奥行きによる拡縮がかかる
+ * (Z = 0 の平面で 1 ワールド単位 = 1 ピクセルになるようカメラを置いている)。
+ *
+ * ---------------------------------------------------------------------------
+ * 拡大率 (magnification) について
+ * ---------------------------------------------------------------------------
+ * Effekseer のエフェクトは 3D のワールド単位で作られており、そのまま吉里吉里の
+ * ピクセル座標へ持ち込むと非常に小さくなることが多い。load() の第2引数
+ * magnification で読み込み時に一括拡大できる (既定 1.0)。
+ * 実行時の拡縮は setZoom() / setRenderScale() でも行えるが、
+ * magnification は「エフェクトの設計単位を画面の単位へ合わせる」ためのもの。
+ *
+ * ---------------------------------------------------------------------------
+ * 1フレームの流れ
+ * ---------------------------------------------------------------------------
+ *   // 更新 (GLコンテキスト不要)
+ *   player.setCoord(x, y);        // 配置は更新より前に設定する
+ *   player.progress(tick);        // tick はミリ秒
+ *
+ *   // 描画 (GLコンテキスト上で)
+ *   device.onBeginScene(w, h);
+ *     player.render();
+ *   device.onEndScene();
+ *
+ * play() 直後はまだ更新スナップショットが無いため描画されない。
+ * 最初の progress()(または device.update())を経てから描画される。
+ *
+ * ---------------------------------------------------------------------------
+ * 破棄順序
+ * ---------------------------------------------------------------------------
+ * EffekseerPlayer / EffekseerEffect は EffekseerDevice の内部リソースを参照する。
+ * 明示的に invalidate する場合は
+ *     player → effect → device → (GLコンテキスト提供元)
+ * の順で行うこと。Window.add() に任せると破棄順序が保証されない。
+ */
+
+/**
+ * 描画デバイス
+ * OpenGL(ES) コンテキストごとに 1 つ生成する。
+ */
+class EffekseerDevice {
+
+    /**
+     * コンストラクタ
+     * @param oglbase GLGetProcAddress を保持するオブジェクト (GetProcAddress提供元)
+     * 現在の OpenGL ES コンテキストに対して初期化される。
+     * ※コンテキストが current な状態で生成すること
+     */
+    function EffekseerDevice(oglbase);
+
+    // -----------------------------------------------------------------
+    // フレーム処理
+    // -----------------------------------------------------------------
+
+    /**
+     * 描画開始。投影行列を更新して Effekseer の描画を開始する。
+     * @param width  描画対象の幅(ピクセル)
+     * @param height 描画対象の高さ(ピクセル)
+     * ※生成時のコンテキストで呼び出すこと
+     */
+    function onBeginScene(width, height);
+
+    /**
+     * 描画終了。
+     */
+    function onEndScene();
+
+    /**
+     * 全エフェクトをまとめて進行させる。
+     * @param tick 経過時間(ミリ秒)
+     * プレイヤー個別に progress() する場合は呼ばなくてよい。
+     */
+    function update(tick);
+
+    /**
+     * プレイヤー個別進行のまとめ処理
+     * 多数の EffekseerPlayer.progress() を呼ぶ場合、beginUpdate()〜endUpdate()
+     * で囲むと内部のバッファ入れ替えが 1 回で済む。
+     *   device.beginUpdate();
+     *   for (...) players[i].progress(tick);
+     *   device.endUpdate();
+     */
+    function beginUpdate();
+    function endUpdate();
+
+    /**
+     * GLリソースの破棄/再構築 (コンテキスト喪失への対応)
+     */
+    function onLostDevice();
+    function onResetDevice();
+
+    /**
+     * 再生中の全エフェクトを停止する
+     */
+    function stopAll();
+
+    // -----------------------------------------------------------------
+    // 容量設定
+    // -----------------------------------------------------------------
+
+    /**
+     * 内部バッファ容量を設定する。内部のマネージャ/レンダラが作り直されるため、
+     * ※エフェクト読み込み前・プレイヤー生成前に呼ぶこと。
+     * 既存の EffekseerEffect / EffekseerPlayer は無効化される。
+     * @param instanceMax    同時に存在できるパーティクル数の上限 (既定 4000)
+     * @param squareMaxCount 1描画あたりのスプライト数の上限 (既定 8192)
+     */
+    function setCapacity(instanceMax, squareMaxCount);
+
+    property instanceMax;    // 読み出し専用
+    property squareMaxCount; // 読み出し専用
+
+    /**
+     * 乗算済みアルファで描画するか (既定 false)。
+     * 変更するとマネージャ/レンダラが作り直される (setCapacity と同じ注意)。
+     */
+    property premultipliedAlpha;
+
+    // -----------------------------------------------------------------
+    // 投影・カメラ
+    // -----------------------------------------------------------------
+
+    /**
+     * 投影モード
+     *   EffekseerDevice.EffekseerProjectionOrthographic … 平行投影 (既定)
+     *   EffekseerDevice.EffekseerProjectionPerspective  … 透視投影
+     */
+    property projectionMode;
+
+    /**
+     * 透視投影に切り替えてパラメータを設定する
+     * @param fovDegree 垂直画角(度)  既定 45
+     * @param znear     近クリップ面  既定 1
+     * @param zfar      遠クリップ面  既定 10000
+     * カメラは「Z=0 の平面で 1 ワールド単位 = 1 ピクセル」になる距離へ自動配置される。
+     */
+    function setPerspective(fovDegree, znear, zfar);
+
+    /**
+     * 平行投影に切り替えて奥行き範囲を設定する
+     * @param znear 近クリップ面
+     * @param zfar  遠クリップ面
+     */
+    function setOrthographic(znear, zfar);
+
+    /**
+     * カメラを手動配置する (配置と同じ画面中央原点のピクセル座標)
+     * 既定では原点 (画面中央) を正面から見る位置に自動配置される。
+     * @param px,py,pz 視点
+     * @param tx,ty,tz 注視点
+     */
+    function setCamera(px, py, pz, tx, ty, tz);
+
+    /**
+     * カメラを自動配置へ戻す
+     */
+    function resetCamera();
+
+    // -----------------------------------------------------------------
+    // その他設定・情報
+    // -----------------------------------------------------------------
+
+    /**
+     * 進行の基準フレームレート (既定 60)。
+     * progress(tick) / update(tick) のミリ秒をフレーム数へ換算するのに使う。
+     */
+    property frameRate;
+
+    /**
+     * 描画前後で GL ステートを保存/復元するか (既定 true)。
+     * 吉里吉里や他プラグインの GL 描画と混在させる場合は true のままにする。
+     */
+    property restorationOfStates;
+
+    /**
+     * onBeginScene で深度バッファをクリアするか (既定 true)
+     *
+     * エフェクト側のノードで深度テスト(ZTest)が有効な場合、描画先の深度値と
+     * 比較される。吉里吉里が用意するオフスクリーンバッファは深度が未初期化の
+     * ことがあり (krkrgles の capture はカラーとステンシルしかクリアしない)、
+     * そのままだとエフェクトが一切表示されない。
+     * 既定では毎フレーム 1.0 で初期化する。呼び出し側で深度を管理している
+     * 場合のみ false にする。
+     */
+    property clearDepth;
+
+    /**
+     * 資材のオープン結果や Effekseer の詳細ログを吉里吉里のログへ出す (既定 false)
+     * テクスチャが見つからない等の切り分けに使う。
+     */
+    property verbose;
+
+    /**
+     * 直近の GL エラーコードを取得する (読み出すとクリアされる。0 ならエラーなし)
+     */
+    function getGLError();
+
+    property surfaceWidth;        // 読み出し専用: 最後の onBeginScene の幅
+    property surfaceHeight;       // 読み出し専用: 同 高さ
+    property totalInstanceCount;  // 読み出し専用: 全パーティクル数
+    property drawCallCount;       // 読み出し専用: 直近のドローコール数
+    property drawVertexCount;     // 読み出し専用: 直近の頂点数
+    property deviceInfo;          // 読み出し専用: 設定値一式(辞書)
+}
+
+/**
+ * エフェクト素材
+ * 読み込み済みのエフェクトを保持する。複数の EffekseerPlayer から共有できるので、
+ * 同じエフェクトを多数同時再生する場合はこちらを使い回すとよい。
+ */
+class EffekseerEffect {
+
+    /**
+     * コンストラクタ
+     * @param device EffekseerDevice インスタンス
+     */
+    function EffekseerEffect(device);
+
+    property device;  // 読み出し専用
+
+    /**
+     * エフェクトファイル (.efk / .efkefc) を読み込む
+     * @param filename      ストレージ名
+     * @param magnification 読み込み時の拡大率 (省略時 1.0)
+     * テクスチャ等の資材は filename と同じディレクトリを基準に解決される。
+     * 失敗した場合は例外が発生する。
+     */
+    function load(filename, magnification);
+
+    /**
+     * 内容消去
+     */
+    function clear();
+
+    /**
+     * 資材(テクスチャ/モデル等)の破棄・再読込
+     */
+    function unloadResources();
+    function reloadResources();
+
+    property loaded;         // 読み出し専用: 読み込み済みか
+    property filename;       // 読み出し専用: 正規化済みストレージ名
+    property magnification;  // 読み出し専用: 読み込み時拡大率
+    property termMin;        // 読み出し専用: 想定再生長の最小(フレーム)
+    property termMax;        // 読み出し専用: 想定再生長の最大(フレーム)
+}
+
+/**
+ * 再生用プレイヤー
+ * エフェクト 1 インスタンスの再生・配置・描画を担当する。
+ */
+class EffekseerPlayer {
+
+    /**
+     * コンストラクタ
+     * @param device EffekseerDevice インスタンス
+     */
+    function EffekseerPlayer(device);
+
+    property device;  // 読み出し専用
+    property effect;  // 読み出し専用: loadEffect() で割り当てた EffekseerEffect
+
+    // -----------------------------------------------------------------
+    // 読み込み
+    // -----------------------------------------------------------------
+
+    /**
+     * エフェクトファイルを読み込む (このプレイヤー専用)
+     * @param filename      ストレージ名
+     * @param magnification 読み込み時の拡大率 (省略時 1.0)
+     */
+    function load(filename, magnification);
+
+    /**
+     * 読み込み済みの EffekseerEffect を割り当てる
+     * @param effect EffekseerEffect インスタンス
+     */
+    function loadEffect(effect);
+
+    /**
+     * 割り当て解除 (再生中なら停止する)
+     */
+    function clear();
+
+    property loaded;  // 読み出し専用
+
+    // -----------------------------------------------------------------
+    // 再生制御
+    // -----------------------------------------------------------------
+
+    /**
+     * 再生開始。再生中の場合はいったん停止してから再スタートする。
+     * @param startFrame 開始フレーム (省略時 0)
+     */
+    function play(startFrame);
+
+    /**
+     * 即時停止 (パーティクルも消える)
+     */
+    function stop();
+
+    /**
+     * ルートのみ停止。新規パーティクルの生成を止め、残りは自然消滅させる。
+     * 「エフェクトを綺麗に終わらせる」場合はこちら。
+     */
+    function stopRoot();
+
+    /**
+     * 進行
+     * @param tick 経過時間(ミリ秒)
+     * 配置系の設定は progress() より前に行うこと。
+     */
+    function progress(tick);
+
+    /**
+     * 指定フレームへ移動 (先頭から再計算するため低速)
+     * @param frame フレーム数 (60fps基準)
+     */
+    function moveToFrame(frame);
+
+    /**
+     * 描画。OpenGL コンテキスト上で、device.onBeginScene()〜onEndScene() の間で呼ぶ。
+     */
+    function render();
+
+    property playing;        // 読み出し専用: 再生中か
+    property instanceCount;  // 読み出し専用: このエフェクトのパーティクル数
+
+    // -----------------------------------------------------------------
+    // 画面配置 (画面中央が原点 / X右・Y下 / ピクセル)
+    // -----------------------------------------------------------------
+    //
+    // 最終的な配置は「外側の描画行列」と「内側の座標/拡縮/回転」の合成:
+    //
+    //   画面上の位置 = renderMatrix * renderScale * (平行移動 * 回転 * 拡縮)
+    //
+    // M2Motion の setRenderMatrix / setRenderScale と同じ役割分担で、
+    // レイアウト側(カメラワーク等)を renderMatrix、素材ごとの位置を
+    // setCoord などで指定する使い分けを想定している。
+
+    /**
+     * 描画行列 (外側のアフィン変換) を設定する
+     *   X' = m11*x + m12*y + m13
+     *   Y' = m21*x + m22*y + m23
+     */
+    function setRenderMatrix(m11, m12, m13, m21, m22, m23);
+    function getRenderMatrix();  // %[ m11:, m12:, m13:, m21:, m22:, m23: ]
+
+    /**
+     * 描画行列の線形部にかかる倍率 (既定 1.0)
+     */
+    function setRenderScale(scale);
+    function getRenderScale();
+    property renderScale;
+
+    /**
+     * 表示位置 (画面中央からのピクセルオフセット)
+     */
+    function setCoord(x, y);
+    function getCoord();  // %[ x:, y:, z: ]
+    property left;
+    property top;
+    property z;
+
+    /**
+     * 拡縮 (既定 1.0)
+     */
+    function setZoom(zx, zy);
+    function getZoom();  // %[ x:, y: ]
+    property zoomX;
+    property zoomY;
+
+    /**
+     * 画面内回転。角度が正のとき画面上では時計回り。
+     */
+    function setAngleDeg(degree);
+    function getAngleDeg();
+    function setAngleRad(radian);
+    function getAngleRad();
+    property angle;  // 度
+
+    /**
+     * 3軸回転(度)。z は setAngleDeg と同じ画面内回転。
+     * x / y は奥行き方向の傾きで、透視投影と組み合わせると効果が分かりやすい。
+     */
+    function setRotate(x, y, z);
+    function getRotate();  // %[ x:, y:, z: ]
+
+    // -----------------------------------------------------------------
+    // 再生パラメータ
+    // -----------------------------------------------------------------
+
+    /**
+     * 再生速度 (1.0 が等速)
+     */
+    function setSpeed(speed);
+    function getSpeed();
+    property speed;
+
+    /**
+     * 全体色 0xAARRGGBB (既定 0xFFFFFFFF)。エフェクト全体に乗算される。
+     */
+    property color;
+
+    property paused;         // 一時停止
+    property shown;          // 表示/非表示
+    property spawnDisabled;  // 新規パーティクル生成の停止
+    property layer;          // 所属レイヤー (0〜31)
+
+    /**
+     * ターゲット位置 (エフェクト側で「ターゲット依存」を使っている場合)
+     * 座標は配置と同じ画面中央原点のピクセル座標。
+     */
+    function setTargetLocation(x, y, z);
+
+    /**
+     * 乱数シードを固定する
+     */
+    function setRandomSeed(seed);
+
+    /**
+     * 動的パラメータ (Effekseer エディタの Dynamic Input)
+     * @param index エフェクト側で定義された動的入力の番号 (0 始まり)
+     * 範囲外の index は無視される (取得は 0 を返す)。
+     */
+    function setDynamicInput(index, value);
+    function getDynamicInput(index);
+
+    /**
+     * トリガー送出 (Effekseer エディタの Trigger)
+     * @param index エフェクト側で定義されたトリガーの番号 (0 始まり)
+     */
+    function sendTrigger(index);
+}

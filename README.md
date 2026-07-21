@@ -1,0 +1,198 @@
+# krkreffekseer — 吉里吉里Z 用 Effekseer プラグイン
+
+[Effekseer](https://effekseer.github.io/) で作成したエフェクトプロジェクト
+(`.efk` / `.efkefc`) を、吉里吉里Z (TJS) 上で再生・描画するプラグインです。
+描画は吉里吉里側が用意した **OpenGL ES コンテキスト**に対して行います。
+
+インターフェースは同ワークスペースの M2Motion プラグイン (`krkrmotion`) に準じています。
+
+| クラス | 役割 |
+|---|---|
+| `EffekseerDevice` | GLコンテキストごとに 1 つ。フレームの更新と描画を挟む |
+| `EffekseerEffect` | 読み込み済みのエフェクト素材。複数プレイヤーで共有可能 |
+| `EffekseerPlayer` | エフェクト 1 インスタンスの再生・配置・描画 |
+
+全 API・引数の詳細は **[`manual.tjs`](manual.tjs)** を参照してください。
+
+## 使い方（概略）
+
+```tjs
+Plugins.link("krkreffekseer.dll");
+
+// GLコンテキスト提供元 (gles.dll の GLESAdaptor など) を渡す
+var dev = new EffekseerDevice(oglbase);
+
+var player = new EffekseerPlayer(dev);
+player.load("effect/laser.efk", 100);   // 第2引数は読み込み時拡大率
+player.setCoord(0, 0);                  // 画面中央が原点 (X右 / Y下 / ピクセル)
+player.play();
+
+// --- 毎フレーム ---
+player.progress(tick);                  // 更新 (tick はミリ秒)
+
+dev.onBeginScene(screenWidth, screenHeight);
+  player.render();
+dev.onEndScene();
+```
+
+同じエフェクトを多数同時に出す場合は素材を共有します。
+
+```tjs
+var effect = new EffekseerEffect(dev);
+effect.load("effect/hit.efk", 100);
+
+var p = new EffekseerPlayer(dev);
+p.loadEffect(effect);
+```
+
+### 座標系と拡大率
+
+- 配置座標は**画面中央が原点**のピクセル座標（X 右 / Y 下）。M2Motion・Live2D
+  プラグインと同じ流儀です。1280x720 なら左上が `(-640,-360)`、右下が `(640,360)`。
+  吉里吉里のレイヤ座標から持ってくる場合は画面の半分を引いてください。
+  Effekseer 内部は右手系 Y-up ですが、プラグインが対応付けるため、
+  エディタで「上へ飛ぶ」ように作ったエフェクトは画面でも上へ飛びます。
+- Effekseer のエフェクトは 3D のワールド単位で作られているため、そのままだと
+  ピクセル座標では極端に小さくなります。`load()` の第2引数 `magnification` で
+  読み込み時に一括拡大してください（実行時の `setZoom` とは役割が異なります）。
+- 既定は平行投影。`setPerspective(fov, znear, zfar)` で透視投影に切り替えると
+  奥行きによる拡縮がかかります（Z=0 の平面で 1 ワールド単位 = 1 ピクセル）。
+
+### 更新と描画の順序
+
+Effekseer は「更新したスナップショット」を描画します。そのため
+
+1. 配置・パラメータの設定
+2. `progress()` / `device.update()`
+3. `onBeginScene()` → `render()` → `onEndScene()`
+
+の順で呼びます。`play()` 直後は更新前なのでまだ描画されません。
+
+### 描画先バッファについての注意
+
+- **深度バッファ** — エフェクト側のノードで深度テスト(ZTest)が有効だと、描画先の
+  深度値と比較されます。`krkrgles` の `capture()` はカラーとステンシルしかクリア
+  しないため、深度が未初期化のままだとエフェクトが**一切表示されません**。
+  本プラグインは `onBeginScene()` で深度を 1.0 に初期化します
+  (`device.clearDepth = false` で抑止可)。
+- **アルファ** — `krkrgles` の読み戻しではα値が保持されません。結果レイヤは
+  `ltAdditive` (加算合成) で重ねてください。エフェクトは加算系の絵作りが多いため
+  実用上もこれが自然です。
+
+うまく表示されないときは `device.verbose = true` で資材の解決結果と Effekseer の
+詳細ログが出ます。`device.getGLError()` で GL エラーも確認できます。
+
+## ビルド
+
+### 前提
+
+- Visual Studio (MSVC, C++17) / CMake 3.16+ / Ninja
+- [vcpkg](https://github.com/microsoft/vcpkg)（`VCPKG_ROOT` 環境変数を設定）
+- 兄弟ディレクトリとして `../tp_stub` と `../ncbind`
+  （`tp_stub` の位置は `-DTPSTUB_DIR=...` で変更可）
+- Effekseer 本体（`external/Effekseer` サブモジュール）
+
+```sh
+git submodule update --init external/Effekseer
+
+# 構成 (プリセットは CMakePresets.json 参照: x64-windows / x86-windows など)
+cmake --preset x64-windows
+
+# ビルド
+cmake --build build/x64-windows --config Release
+```
+
+`Makefile` 経由（`make` / `make prebuild` / `make build` / `make clean`）でも
+ビルドできます。プリセットは OS から自動判定されます。
+
+生成物: `build/<preset>/Release/krkreffekseer.dll`
+
+> **32bit ビルドの注意** — `x86-windows` プリセットは
+> `"architecture": { "strategy": "external" }` なので、CMake はツールチェインを
+> 切り替えません。**x86 の開発者環境から** configure / build してください:
+>
+> ```bat
+> call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" x86
+> cmake --preset x86-windows
+> cmake --build build/x86-windows --config Release
+> ```
+>
+> x64 環境のまま実行すると、`build/x86-windows` に **x64 の DLL** ができあがり、
+> 吉里吉里Z (32bit) が「プラグインを読み込めません」で失敗します。
+
+## 動作確認
+
+`data/startup.tjs` がそのまま動くサンプルになっています。
+
+1. プロジェクトルートに 32bit の `krkrZ.exe` と ANGLE の
+   `libEGL.dll` / `libGLESv2.dll` を置く
+2. `krkrgles.dll`（同ワークスペースの `../gles`）と本プラグインを x86 でビルド
+3. 起動する（スクリプトは UTF-8 なので `-readencoding` の指定が必要）
+
+```sh
+krkrZ.exe -readencoding=UTF-8
+```
+
+矢印キーで移動、Z/X で拡縮、A/S で回転、Space で再生し直し、P で投影切り替え。
+
+`-shot=out.png` を付けると 60 フレーム進めた結果を PNG に保存して終了します
+（自動確認用）。
+
+## GLES への差し替え
+
+Effekseer の OpenGL レンダラは、Windows 向けビルドでは
+**デスクトップ GL (`<GL/gl.h>` + `opengl32.dll` + `wglGetProcAddress`)** を前提に
+しています。一方、吉里吉里プラグインとして与えられるのは ANGLE 経由の
+**OpenGL ES 3 コンテキスト**であり、`opengl32` の関数を呼んではいけません。
+
+本プロジェクトは **Effekseer 本体のソースには一切手を入れず**、ビルド時の
+差し替えだけで GLES 上に載せています（`cmake/EffekseerLib.cmake`）。
+
+1. **GL ヘッダのすり替え** — `compat/` をインクルードパス先頭に置き、
+   `<GLES3/gl3.h>` と `<GL/gl.h>` を glad の GLES ローダヘッダへ解決させる。
+   これにより全 GL 関数呼び出しが glad の関数ポインタ経由になる。
+2. **`wglGetProcAddress` の差し替え** — `compat/EffekseerGLHook.h` を `/FI`
+   で強制インクルードし、マクロで `TVPEffekseerGLGetProcAddress()` へ振り替える。
+   実体（`src/GLHook.cpp`）は吉里吉里側から受け取った `GLGetProcAddress` を呼ぶ。
+   GLES に存在しない名前は `OES` / `EXT` などの接尾辞つきでも探す
+   （例: `glMapBuffer` → `glMapBufferOES`）。
+3. **`__EFFEKSEER_RENDERER_GLES3__` の定義** — `glDrawBuffer()` などデスクトップ
+   GL 専用の呼び出しを Effekseer 側の既存ガードで除外させる。
+
+結果として、生成される DLL は `opengl32.dll` / `libGLESv2.dll` / `libEGL.dll` の
+いずれもインポートしません（依存は `KERNEL32.dll` のみ）。
+
+### 同梱物への独自変更
+
+- `glad/include/KHR/khrplatform.h` — 32bit Windows で `khronos_ssize_t` を
+  `ptrdiff_t` に合わせる。Effekseer 側の `typedef ptrdiff_t GLsizeiptr;` と
+  二重 typedef になった際の型不一致(C2371)を避けるため。
+- `glad/src/gles2.c` — `libGLESv2` を自前で開くスタンドアロンローダ
+  (`gladLoaderLoadGLES2`) を `GLAD_NO_STANDALONE_LOADER` で無効化。
+  ホストが張った GL コンテキストへ相乗りする用途では呼んではいけないため。
+
+いずれもファイル内にコメントを残しています。
+
+## ファイル構成
+
+```
+CMakeLists.txt            プラグイン本体のビルド定義
+cmake/EffekseerLib.cmake  Effekseer ランタイム(コア/共通/GL)のビルド定義
+compat/                   GL ヘッダと wglGetProcAddress のすり替え
+glad/                     GLES ローダ (ホストの getProcAddress で解決)
+external/Effekseer/       Effekseer 本体 (git submodule)
+src/Effect.{h,cpp}        EffekseerDevice / EffekseerEffect / EffekseerPlayer
+src/EffectFile.{h,cpp}    吉里吉里ストレージ用 FileInterface (XP3 対応)
+src/GLHook.{h,cpp}        glad ロードと getProcAddress フック
+manual.tjs                API リファレンス
+data/startup.tjs          そのまま実行できる動作確認サンプル
+```
+
+## ライセンス
+
+- **Effekseer** — MIT License。`external/Effekseer/LICENSE` を参照。
+  ランタイムを静的リンクして配布する場合は同ライセンス表記が必要です。
+- **glad** — 生成コードは Public Domain / WTFPL / CC0、
+  同梱の `KHR/khrplatform.h` は Khronos のライセンスに従います。
+- **吉里吉里Z / tp_stub / ncbind** — 各配布元のライセンスに従います。
+- **本プラグインのソース** — ライセンス条件は後日明記します。(TBD)
