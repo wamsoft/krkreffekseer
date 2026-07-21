@@ -15,6 +15,9 @@ add_subdirectory(glad)
 # Effekseer ランタイム (external/Effekseer をソースからビルド)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/EffekseerLib.cmake)
 
+# .efkzip (エフェクト一式を固めた ZIP) の読み出しに使用
+find_package(minizip-ng CONFIG REQUIRED)
+
 krkrz_plugin(krkreffekseer
     NCBIND
     SOURCES
@@ -22,6 +25,8 @@ krkrz_plugin(krkreffekseer
         src/Effect.cpp
         src/EffectFile.h
         src/EffectFile.cpp
+        src/EffectZip.h
+        src/EffectZip.cpp
         src/GLHook.h
         src/GLHook.cpp
         src/utils.cpp
@@ -31,4 +36,5 @@ krkrz_plugin(krkreffekseer
     LIBRARIES
         effekseer_runtime
         glad
+        MINIZIP::minizip-ng
 )

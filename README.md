@@ -45,6 +45,31 @@ var p = new EffekseerPlayer(dev);
 p.loadEffect(effect);
 ```
 
+### 素材の形式 (.efkzip)
+
+Effekseer のエフェクトは「`.efkefc` 本体 + テクスチャ/モデル」と資材が複数ファイルに
+分かれます。そのため一式を ZIP に固めた **`.efkzip`** をそのまま読み込めるようにして
+あります（Live2D の `.l2d` と同じ考え方）。
+
+```
+laser.efkzip
+  ├ laser.efkefc
+  └ Texture/
+      ├ LaserMain01.png
+      └ ...
+```
+
+```tjs
+player.load("laser.efkzip", 100);          // ZIP 内の最初の .efkefc を再生
+player.load("pack.efkzip", 100, "b.efkefc"); // 中のファイルを明示指定
+```
+
+- ZIP 自体は吉里吉里のストレージ経由で開くので、XP3 アーカイブ内に置いても動きます。
+- 資材は ZIP 内の相対パスで解決され、見つからなければファイル名だけでも探します
+  （フォルダ構造を無視して固めた ZIP でも動く）。
+- `.efkefc` / `.efk` の直接指定も可能です。この場合はエフェクトファイルと同じ
+  ディレクトリが基準になり、見つからなければ吉里吉里の自動検索パスへ問い合わせます。
+
 ### 座標系と拡大率
 
 - 配置座標は**画面中央が原点**のピクセル座標（X 右 / Y 下）。M2Motion・Live2D
@@ -88,6 +113,7 @@ Effekseer は「更新したスナップショット」を描画します。そ�
 
 - Visual Studio (MSVC, C++17) / CMake 3.16+ / Ninja
 - [vcpkg](https://github.com/microsoft/vcpkg)（`VCPKG_ROOT` 環境変数を設定）
+  - `vcpkg.json` のマニフェストで `minizip-ng` が自動導入されます（`.efkzip` 用）
 - 兄弟ディレクトリとして `../tp_stub` と `../ncbind`
   （`tp_stub` の位置は `-DTPSTUB_DIR=...` で変更可）
 - Effekseer 本体（`external/Effekseer` サブモジュール）
@@ -182,7 +208,8 @@ compat/                   GL ヘッダと wglGetProcAddress のすり替え
 glad/                     GLES ローダ (ホストの getProcAddress で解決)
 external/Effekseer/       Effekseer 本体 (git submodule)
 src/Effect.{h,cpp}        EffekseerDevice / EffekseerEffect / EffekseerPlayer
-src/EffectFile.{h,cpp}    吉里吉里ストレージ用 FileInterface (XP3 対応)
+src/EffectFile.{h,cpp}    吉里吉里ストレージ用 FileInterface (XP3 / .efkzip 対応)
+src/EffectZip.{h,cpp}     .efkzip (資材一式 ZIP) の読み出し
 src/GLHook.{h,cpp}        glad ロードと getProcAddress フック
 manual.tjs                API リファレンス
 data/startup.tjs          そのまま実行できる動作確認サンプル

@@ -25,6 +25,7 @@
 
 #include "Effect.h"
 #include "EffectFile.h"
+#include "EffectZip.h"
 #include "GLHook.h"
 #include "utils.hpp"
 
@@ -415,6 +416,7 @@ EffekseerEffect::~EffekseerEffect() {
 
 void EffekseerEffect::clear() {
   mEffect.Reset();
+  mZip.reset();
   mFilename = ttstr();
   mMagnification = 1.0;
   mGeneration = 0;
@@ -430,7 +432,28 @@ const Effekseer::EffectRef &EffekseerEffect::GetEffect() {
 
 bool EffekseerEffect::isLoaded() { return GetEffect() != nullptr; }
 
-void EffekseerEffect::doLoad(const ttstr &filename, tjs_real magnification) {
+//! 吉里吉里ストレージからファイル全体を読み込む
+static void ReadWholeStorage(const ttstr &fullname, const ttstr &orig,
+                             std::vector<tjs_uint8> &data) {
+  iTJSBinaryStream *stream = TVPCreateStream(fullname, TJS_BS_READ);
+  if (!stream) {
+    TVPThrowExceptionMessage(TJS_W("Effekseer: can't open effect file : %1"), orig);
+  }
+  try {
+    const tjs_uint64 size = stream->GetSize();
+    data.resize((size_t)size);
+    if (size > 0 && stream->Read(data.data(), (tjs_uint)size) != (tjs_uint)size) {
+      TVPThrowExceptionMessage(TJS_W("Effekseer: can't read effect file : %1"), orig);
+    }
+  } catch (...) {
+    stream->Destruct();
+    throw;
+  }
+  stream->Destruct();
+}
+
+void EffekseerEffect::doLoad(const ttstr &filename, tjs_real magnification,
+                             const ttstr &entry) {
   clear();
   if (!device() || device()->GetManager() == nullptr) {
     TVPThrowExceptionMessage(TJS_W("Effekseer: device is not ready"));
@@ -439,31 +462,56 @@ void EffekseerEffect::doLoad(const ttstr &filename, tjs_real magnification) {
   const ttstr fullname = TVPNormalizeStorageName(filename);
 
   std::vector<tjs_uint8> data;
-  iTJSBinaryStream *stream = TVPCreateStream(fullname, TJS_BS_READ);
-  if (!stream) {
-    TVPThrowExceptionMessage(TJS_W("Effekseer: can't open effect file : %1"), filename);
-  }
-  try {
-    const tjs_uint64 size = stream->GetSize();
-    data.resize((size_t)size);
-    if (size > 0 && stream->Read(data.data(), (tjs_uint)size) != (tjs_uint)size) {
-      TVPThrowExceptionMessage(TJS_W("Effekseer: can't read effect file : %1"), filename);
+  std::u16string materialPath;
+  std::shared_ptr<EffekseerZip> zip;
+
+  if (EffekseerZip::HasZipExtension(fullname)) {
+    // .efkzip : エフェクト一式を固めた ZIP
+    zip = std::make_shared<EffekseerZip>();
+    if (!zip->open(fullname)) {
+      TVPThrowExceptionMessage(TJS_W("Effekseer: can't open effect archive : %1"), filename);
     }
+    // 展開対象のエントリ名。未指定なら .efkefc → .efk の順で最初のものを使う
+    std::string name;
+    if (!entry.IsEmpty()) {
+      TVPUtf16ToUtf8(name, entry.c_str());
+    } else {
+      name = zip->findByExtension(".efkefc");
+      if (name.empty()) name = zip->findByExtension(".efk");
+    }
+    if (name.empty() || !zip->read(name, data)) {
+      TVPThrowExceptionMessage(
+          TJS_W("Effekseer: effect data not found in archive : %1"), filename);
+    }
+    // 資材は「<ZIPのストレージ名>/<ZIP内パス>」として要求される。
+    // KrkrFileInterface がこの形を ZIP 内から解決する。
+    materialPath = TVPTtstrToU16(fullname + ttstr(TJS_W("/")));
+  } else {
+    ReadWholeStorage(fullname, filename, data);
+    // エフェクト内の相対パス (テクスチャ/モデル等) の基準ディレクトリ
+    materialPath = TVPTtstrToU16(TVPExtractStoragePath(fullname));
+  }
+
+  KrkrFileInterface *fileInterface = static_cast<KrkrFileInterface *>(
+      device()->GetFileInterface().Get());
+  if (zip && fileInterface) fileInterface->registerZip(zip);
+
+  try {
+    mEffect = Effekseer::Effect::Create(device()->GetManager(), data.data(),
+                                        (int32_t)data.size(), (float)magnification,
+                                        materialPath.c_str());
   } catch (...) {
-    stream->Destruct();
+    if (zip && fileInterface) fileInterface->unregisterZip(zip);
     throw;
   }
-  stream->Destruct();
+  // 資材は Effect::Create の中で読み終わっているので ZIP は閉じてよい。
+  // ReloadResources のために参照だけ保持しておく。
+  if (zip && fileInterface) fileInterface->unregisterZip(zip);
 
-  // エフェクト内の相対パス (テクスチャ/モデル等) の基準ディレクトリ
-  const std::u16string materialPath = TVPTtstrToU16(TVPExtractStoragePath(fullname));
-
-  mEffect = Effekseer::Effect::Create(device()->GetManager(), data.data(),
-                                      (int32_t)data.size(), (float)magnification,
-                                      materialPath.c_str());
   if (mEffect == nullptr) {
     TVPThrowExceptionMessage(TJS_W("Effekseer: failed to load effect : %1"), filename);
   }
+  mZip = zip;
   mFilename = fullname;
   mMagnification = magnification;
   mGeneration = device()->GetGeneration();
@@ -477,7 +525,11 @@ tjs_error EffekseerEffect::load(tTJSVariant *result, tjs_int numparams,
   if (numparams >= 2 && param[1]->Type() != tvtVoid) {
     magnification = (tjs_real)*param[1];
   }
-  self->doLoad(ttstr(*param[0]), magnification);
+  ttstr entry;
+  if (numparams >= 3 && param[2]->Type() != tvtVoid) {
+    entry = ttstr(*param[2]);
+  }
+  self->doLoad(ttstr(*param[0]), magnification, entry);
   return TJS_S_OK;
 }
 
@@ -500,7 +552,19 @@ void EffekseerEffect::unloadResources() {
 
 void EffekseerEffect::reloadResources() {
   const Effekseer::EffectRef &effect = GetEffect();
-  if (effect != nullptr) effect->ReloadResources();
+  if (effect == nullptr) return;
+  // .efkzip 由来なら資材解決のため読み込み中だけ ZIP を有効にする
+  KrkrFileInterface *fileInterface =
+      device() ? static_cast<KrkrFileInterface *>(device()->GetFileInterface().Get())
+               : nullptr;
+  if (mZip && fileInterface) fileInterface->registerZip(mZip);
+  try {
+    effect->ReloadResources();
+  } catch (...) {
+    if (mZip && fileInterface) fileInterface->unregisterZip(mZip);
+    throw;
+  }
+  if (mZip && fileInterface) fileInterface->unregisterZip(mZip);
 }
 
 // ===========================================================================
@@ -564,11 +628,15 @@ tjs_error EffekseerPlayer::load(tTJSVariant *result, tjs_int numparams,
   if (numparams >= 2 && param[1]->Type() != tvtVoid) {
     magnification = (tjs_real)*param[1];
   }
+  ttstr entry;
+  if (numparams >= 3 && param[2]->Type() != tvtVoid) {
+    entry = ttstr(*param[2]);
+  }
   self->clear();
   // プレイヤー専用のエフェクトを内部生成する
   EffekseerEffect *effect = new EffekseerEffect(self->mDeviceObj);
   try {
-    effect->doLoad(ttstr(*param[0]), magnification);
+    effect->doLoad(ttstr(*param[0]), magnification, entry);
   } catch (...) {
     delete effect;
     throw;

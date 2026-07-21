@@ -9,6 +9,7 @@
 
 class EffekseerEffect;
 class EffekseerPlayer;
+class EffekseerZip;
 
 // 投影モード
 enum {
@@ -177,7 +178,9 @@ class EffekseerEffect {
 
   tTJSVariant getDevice() const { return mDeviceObj; }
 
-  //! load(filename [, magnification])
+  //! load(filename [, magnification [, entry]])
+  //! filename が .efkzip の場合は ZIP 内のエフェクトを読む
+  //! (entry 省略時は ZIP 内の最初の .efkefc / .efk)
   static tjs_error load(tTJSVariant *result, tjs_int numparams,
                         tTJSVariant **param, EffekseerEffect *self);
 
@@ -196,7 +199,8 @@ class EffekseerEffect {
   void reloadResources();
 
  protected:
-  void doLoad(const ttstr &filename, tjs_real magnification);
+  void doLoad(const ttstr &filename, tjs_real magnification,
+              const ttstr &entry = ttstr());
   const Effekseer::EffectRef &GetEffect();
 
   //! デバイスは先に破棄されうるので毎回トークン越しに参照する
@@ -207,6 +211,8 @@ class EffekseerEffect {
   tTJSVariant mDeviceObj;
   EffekseerDevice::AliveToken mDeviceToken;
   Effekseer::EffectRef mEffect;
+  //! .efkzip から読んだ場合のアーカイブ (reloadResources 用に保持)
+  std::shared_ptr<EffekseerZip> mZip;
   ttstr mFilename;
   tjs_real mMagnification;
   tjs_uint32 mGeneration;

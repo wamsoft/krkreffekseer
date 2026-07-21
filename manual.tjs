@@ -247,13 +247,22 @@ class EffekseerEffect {
     property device;  // 読み出し専用
 
     /**
-     * エフェクトファイル (.efk / .efkefc) を読み込む
-     * @param filename      ストレージ名
+     * エフェクトファイルを読み込む
+     * @param filename      ストレージ名 (.efkzip / .efkefc / .efk)
      * @param magnification 読み込み時の拡大率 (省略時 1.0)
-     * テクスチャ等の資材は filename と同じディレクトリを基準に解決される。
+     * @param entry         .efkzip 内のエフェクトファイル名 (省略可)
+     *
+     * ・.efkzip … エフェクト本体とテクスチャ/モデル一式を固めた ZIP。
+     *   Effekseer のエフェクトは資材が複数ファイルに分かれるため、通常はこの形式を使う
+     *   (Live2D の .l2d と同じ考え方)。資材は ZIP 内の相対パスで解決される。
+     *   entry 省略時は ZIP 内の最初の .efkefc (無ければ .efk) を使う。
+     * ・.efkefc / .efk … 単体ファイル指定。資材は filename と同じディレクトリを基準に
+     *   解決され、見つからない場合はファイル名だけで自動検索パスも探す
+     *   (XP3 へパックしてディレクトリ構造が畳まれた場合の対策)。
+     *
      * 失敗した場合は例外が発生する。
      */
-    function load(filename, magnification);
+    function load(filename, magnification, entry);
 
     /**
      * 内容消去
@@ -294,10 +303,12 @@ class EffekseerPlayer {
 
     /**
      * エフェクトファイルを読み込む (このプレイヤー専用)
-     * @param filename      ストレージ名
+     * 引数は EffekseerEffect.load と同じ (.efkzip 対応)
+     * @param filename      ストレージ名 (.efkzip / .efkefc / .efk)
      * @param magnification 読み込み時の拡大率 (省略時 1.0)
+     * @param entry         .efkzip 内のエフェクトファイル名 (省略可)
      */
-    function load(filename, magnification);
+    function load(filename, magnification, entry);
 
     /**
      * 読み込み済みの EffekseerEffect を割り当てる

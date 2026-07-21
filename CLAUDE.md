@@ -131,10 +131,25 @@ one of the three substitutions has broken.
   disabled). Both are commented in-file and listed in README.md. Re-generating glad means
   re-applying them.
 
+### Asset bundles (.efkzip)
+
+An Effekseer effect is `.efkefc` + textures/models, so a single-file bundle matters for
+packaging. `.efkzip` is a plain ZIP of the effect and its resources, mirroring how the
+Live2D plugin handles `.l2d` (see `../live2d/zipinfo.{h,cpp}` — the minizip-ng I/O
+callback approach here is copied from it).
+
+`EffekseerZip` (`src/EffectZip.{h,cpp}`) drives minizip-ng through `iTJSBinaryStream`, so
+a `.efkzip` inside an XP3 archive opens fine. On load, `materialPath` is set to
+`"<zip storage name>/"`; Effekseer then requests resources with that prefix, and
+`KrkrFileInterface` recognises the prefix and serves them from the registered zip.
+The zip is only registered for the duration of `Effect::Create` / `ReloadResources`.
+
 ### File map
 
 - `src/Effect.{h,cpp}` — the three TJS classes and all ncbind registration
-- `src/EffectFile.{h,cpp}` — `Effekseer::FileInterface` over `TVPCreateStream` (XP3-aware)
+- `src/EffectFile.{h,cpp}` — `Effekseer::FileInterface` over `TVPCreateStream`
+  (XP3-aware, resolves `.efkzip` entries, falls back to basename lookup)
+- `src/EffectZip.{h,cpp}` — ZIP reader for `.efkzip` (minizip-ng via vcpkg manifest)
 - `src/GLHook.{h,cpp}` — glad load + `wglGetProcAddress` replacement
 - `compat/` — include shims and the `/FI` hook header
 - `cmake/EffekseerLib.cmake` — Effekseer runtime build definition
