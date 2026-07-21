@@ -210,6 +210,82 @@ bool EffekseerDevice::getVerbose() const { return gVerbose; }
 
 tjs_int EffekseerDevice::getGLError() { return (tjs_int)glGetError(); }
 
+/**
+ * 現在の GL ステートを辞書で返す。
+ * 「パーティクルは生きているのに何も描かれない」ときの切り分け用。
+ * 描画対象のフレームバッファ・ビューポート・シザー・深度/ブレンド状態を見る。
+ */
+tTJSVariant EffekseerDevice::getGLState() {
+  iTJSDispatch2 *obj = CreateDict();
+  if (!obj) return tTJSVariant();
+
+  GLint iv[4] = {0, 0, 0, 0};
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, iv);
+  DictSet(obj, TJS_W("framebuffer"), tTJSVariant((tjs_int)iv[0]));
+
+  glGetIntegerv(GL_VIEWPORT, iv);
+  DictSet(obj, TJS_W("viewportX"), tTJSVariant((tjs_int)iv[0]));
+  DictSet(obj, TJS_W("viewportY"), tTJSVariant((tjs_int)iv[1]));
+  DictSet(obj, TJS_W("viewportW"), tTJSVariant((tjs_int)iv[2]));
+  DictSet(obj, TJS_W("viewportH"), tTJSVariant((tjs_int)iv[3]));
+
+  glGetIntegerv(GL_SCISSOR_BOX, iv);
+  DictSet(obj, TJS_W("scissorTest"),
+          tTJSVariant((tjs_int)(glIsEnabled(GL_SCISSOR_TEST) ? 1 : 0)));
+  DictSet(obj, TJS_W("scissorW"), tTJSVariant((tjs_int)iv[2]));
+  DictSet(obj, TJS_W("scissorH"), tTJSVariant((tjs_int)iv[3]));
+
+  DictSet(obj, TJS_W("depthTest"), tTJSVariant((tjs_int)(glIsEnabled(GL_DEPTH_TEST) ? 1 : 0)));
+  DictSet(obj, TJS_W("stencilTest"), tTJSVariant((tjs_int)(glIsEnabled(GL_STENCIL_TEST) ? 1 : 0)));
+  DictSet(obj, TJS_W("cullFace"), tTJSVariant((tjs_int)(glIsEnabled(GL_CULL_FACE) ? 1 : 0)));
+  DictSet(obj, TJS_W("blend"), tTJSVariant((tjs_int)(glIsEnabled(GL_BLEND) ? 1 : 0)));
+
+  GLboolean bv[4] = {0, 0, 0, 0};
+  glGetBooleanv(GL_COLOR_WRITEMASK, bv);
+  DictSet(obj, TJS_W("colorMask"),
+          tTJSVariant((tjs_int)((bv[0] ? 8 : 0) | (bv[1] ? 4 : 0) | (bv[2] ? 2 : 0) |
+                                (bv[3] ? 1 : 0))));
+
+  DictSet(obj, TJS_W("glError"), tTJSVariant((tjs_int)glGetError()));
+  return DictResult(obj);
+}
+
+/**
+ * 現在バインドされているフレームバッファを実際に読み戻し、内容を要約する。
+ * 「Effekseer は描画コマンドを出しているのに読み戻しに写っていない」ときに、
+ * ホスト側の読み戻し前の時点で描けているかどうかを切り分けるために使う。
+ */
+tTJSVariant EffekseerDevice::probeFrameBuffer() {
+  iTJSDispatch2 *obj = CreateDict();
+  if (!obj) return tTJSVariant();
+
+  GLint vp[4] = {0, 0, 0, 0};
+  glGetIntegerv(GL_VIEWPORT, vp);
+  const int w = vp[2] > 0 ? vp[2] : mSurfaceWidth;
+  const int h = vp[3] > 0 ? vp[3] : mSurfaceHeight;
+  if (w <= 0 || h <= 0) return DictResult(obj);
+
+  std::vector<tjs_uint8> pixels((size_t)w * 4);
+  int nonzero = 0, maxLum = 0, maxAlpha = 0;
+  // 全面読むのは重いので数十ラインだけ抜き取る
+  const int step = h / 32 > 0 ? h / 32 : 1;
+  for (int y = 0; y < h; y += step) {
+    glReadPixels(0, y, w, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    for (int x = 0; x < w; x++) {
+      const tjs_uint8 *p = &pixels[(size_t)x * 4];
+      const int lum = p[0] + p[1] + p[2];
+      if (lum != 0 || p[3] != 0) nonzero++;
+      if (lum > maxLum) maxLum = lum;
+      if (p[3] > maxAlpha) maxAlpha = p[3];
+    }
+  }
+  DictSet(obj, TJS_W("nonzero"), tTJSVariant((tjs_int)nonzero));
+  DictSet(obj, TJS_W("maxLum"), tTJSVariant((tjs_int)maxLum));
+  DictSet(obj, TJS_W("maxAlpha"), tTJSVariant((tjs_int)maxAlpha));
+  DictSet(obj, TJS_W("glError"), tTJSVariant((tjs_int)glGetError()));
+  return DictResult(obj);
+}
+
 void EffekseerDevice::setFrameRate(tjs_real fps) {
   if (fps <= 0.0) TVPThrowExceptionMessage(TJS_W("Effekseer: invalid frame rate"));
   mFrameRate = fps;
@@ -1002,6 +1078,8 @@ NCB_REGISTER_CLASS(EffekseerDevice) {
   NCB_PROPERTY(verbose, getVerbose, setVerbose);
   NCB_PROPERTY(clearDepth, getClearDepth, setClearDepth);
   NCB_METHOD(getGLError);
+  NCB_PROPERTY_RO(glState, getGLState);
+  NCB_METHOD(probeFrameBuffer);
 
   NCB_PROPERTY_RO(surfaceWidth, getSurfaceWidth);
   NCB_PROPERTY_RO(surfaceHeight, getSurfaceHeight);

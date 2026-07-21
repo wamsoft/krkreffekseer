@@ -108,6 +108,16 @@ one of the three substitutions has broken.
   pushed to the handle *before* the update, and nothing shows until the first update after
   `play()`. That is why every placement setter in `EffekseerPlayer` calls `applyMatrix()`
   immediately rather than deferring to `render()`.
+- **`onEndScene()` must run before the host reads the framebuffer back.** Effekseer batches
+  sprites and flushes them in `EndRendering()`. Host integrations that follow the Live2D /
+  M2Motion pattern call `endScene` once per frame from a global "gles end" hook, which
+  happens *after* the readback — the geometry then lands in whatever framebuffer is current
+  and nothing appears, with no GL error and a healthy-looking draw-call count. Close the
+  scene inside the capture callback instead. (`AffineSourceEffekseer.tjs` in the
+  makeworld engine does this.)
+- **Draw-call counters are cumulative.** `Renderer::GetDrawCallCount()` is only reset by
+  the explicit `ResetDrawCallCount()`, not by `BeginRendering()`. A monotonically rising
+  count is normal and says nothing about begin/end pairing.
 - **Coordinate mapping.** Placement is in **screen-centre-origin pixels** (X right, Y down),
   matching the M2Motion and Live2D plugins — not kirikiri's top-left layer coordinates.
   Centre-origin `(x, y)` ↔ Effekseer world `(x, -y)`, and the default camera sits at

@@ -100,6 +100,12 @@ class EffekseerDevice {
   //! 直近の GL エラーコードを取得する (読み出すとクリアされる。0 ならエラーなし)
   tjs_int getGLError();
 
+  //! 現在の GL ステートを辞書で返す (描画されない原因の切り分け用)
+  tTJSVariant getGLState();
+
+  //! 現在のフレームバッファを実際に読み戻して内容を要約する (切り分け用)
+  tTJSVariant probeFrameBuffer();
+
   //! onBeginScene で深度バッファをクリアするか (既定 true)
   void setClearDepth(bool state) { mClearDepth = state; }
   bool getClearDepth() const { return mClearDepth; }

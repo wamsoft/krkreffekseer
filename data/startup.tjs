@@ -153,6 +153,8 @@ class EffekseerSample extends Window
     {
         self.device.onBeginScene(w, h);
         self.player.render();
+        // Effekseer はスプライトをバッチにためて EndRendering で吐き出すので、
+        // 読み戻しの前にここでシーンを閉じて確定させる
         self.device.onEndScene();
     }
 

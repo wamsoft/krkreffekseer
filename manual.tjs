@@ -50,6 +50,13 @@
  *     player.render();
  *   device.onEndScene();
  *
+ * ★ onEndScene() は「描画結果を読み戻す前」に必ず呼ぶこと。
+ *   Effekseer はスプライトをバッチにためて EndRendering で一気に吐き出すため、
+ *   onEndScene() を後回しにすると、描画対象のフレームバッファが外れた後に
+ *   出力されてしまい何も表示されない。
+ *   (Live2D / M2Motion は描画時点で確定するので後回しでも動くが、
+ *    Effekseer は同じ書き方だと動かない)
+ *
  * play() 直後はまだ更新スナップショットが無いため描画されない。
  * 最初の progress()(または device.update())を経てから描画される。
  *
