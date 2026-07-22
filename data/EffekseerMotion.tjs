@@ -165,5 +165,8 @@ function loadEffekseerMotion(player, name=void) {
 			if (n.substr(n.length - 2) == ".y") yname = n;
 		}
 	}
+	// 差し込み先が無いエフェクト (軌道を焼き込んであるものなど) には流せない
+	if (player.findDynamicInput(xname) < 0 || player.findDynamicInput(yname) < 0) return;
+
 	return new EffekseerMotion(player, body, xname, yname);
 }

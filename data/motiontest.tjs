@@ -33,7 +33,7 @@ var DYN = System.getArgument("-dyn") !== void;
 // -motion 指定時は、同梱された軌道をそのまま流す。
 // 値なしで書くと吉里吉里が "yes" を入れるので、それは「最初の 1 本」とみなす。
 var MOTION = System.getArgument("-motion");
-if (MOTION == "yes" || MOTION == "") MOTION = "";
+if (MOTION !== void && (MOTION == "yes" || MOTION == "")) MOTION = "";
 // -offset=N 指定時は、レイアウトを (N, N) にずらしたうえで発生位置を動かす
 var OFFSET = System.getArgument("-offset");
 OFFSET = (OFFSET === void) ? 0 : +OFFSET;
