@@ -65,7 +65,7 @@ add_library(efk_renderer_gl STATIC ${EFK_GL_SOURCES})
 target_include_directories(efk_renderer_gl PUBLIC
     ${EFK_DIR}/EffekseerRendererGL
     ${EFK_COMPAT_DIR})           # <GLES3/gl3.h> / <GL/gl.h> を glad GLES へすり替える
-target_link_libraries(efk_renderer_gl PUBLIC efk_renderer_common glad)
+target_link_libraries(efk_renderer_gl PUBLIC efk_renderer_common effekseer_glad)
 
 # GLES3 ターゲットとしてビルドする。
 #  - デスクトップ GL 専用の呼び出し (glDrawBuffer 等) が除外される

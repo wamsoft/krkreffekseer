@@ -7,7 +7,10 @@
 # include/KHR/khrplatform.h は 32bit Windows 向けに独自変更を入れている
 # (Effekseer 側の GLsizeiptr typedef と衝突させないため)。ファイル内コメント参照。
 
-set(LIB_NAME glad)
+# ターゲット名は effekseer_glad とする。吉里吉里本体 (krkrz_dev) に組み込んで
+# ビルドする場合、他プラグイン (motiondriver 等) が別設定の glad ターゲットを
+# 先に定義しており、同名だと CMake がターゲット名衝突でエラーになるため。
+set(LIB_NAME effekseer_glad)
 
 add_library(${LIB_NAME} STATIC
   src/gles2.c

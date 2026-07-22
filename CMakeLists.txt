@@ -41,6 +41,6 @@ krkrz_plugin(krkreffekseer
         ${PICOJSON_INCLUDE_DIRS}
     LIBRARIES
         effekseer_runtime
-        glad
+        effekseer_glad
         MINIZIP::minizip-ng
 )
