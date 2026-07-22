@@ -103,10 +103,13 @@ class EffekseerMotionTest extends Window
         var meta = player.effect !== void ? player.effect.meta : void;
         if (meta !== void) {
             Debug.message("meta.emitterMotion=" + meta.emitterMotion);
-            if (meta.dynamicInputs !== void)
+            if (meta.dynamicInputs !== void) {
+                var first = meta.dynamicInputs[0].name;
                 Debug.message("dynamicInputs=" + meta.dynamicInputs.count
-                              + " first=" + meta.dynamicInputs[0].name
-                              + "/" + meta.dynamicInputs[0].index);
+                              + " first=" + first + "/" + meta.dynamicInputs[0].index
+                              + " find(" + first + ")=" + player.findDynamicInput(first)
+                              + " find(nosuch)=" + player.findDynamicInput("nosuch"));
+            }
             if (meta.motions !== void) {
                 Debug.message("motions=" + meta.motions.count
                               + " first=" + meta.motions[0].name

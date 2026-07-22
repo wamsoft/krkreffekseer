@@ -366,6 +366,8 @@ class EffekseerPlayer {
   //! 再生している素材の付属情報。player.load() で読んだ場合も触れるよう橋渡しする
   tTJSVariant getMeta();
   tTJSVariant readMeta(ttstr name);
+  //! 名前を差し込めるかどうかの確認用。知らない名前なら -1
+  tjs_int findDynamicInput(ttstr name);
   //! エフェクト内のトリガー送出
   void sendTrigger(tjs_int index);
 

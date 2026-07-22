@@ -527,6 +527,18 @@ class EffekseerPlayer {
      */
     function setDynamicInputByName(name, value);
     function getDynamicInputByName(name);
+
+    /**
+     * 差し込める名前かどうかの確認。知らなければ -1
+     */
+    function findDynamicInput(name);
+
+    /**
+     * 再生している素材の付属情報 (EffekseerEffect.meta と同じもの)
+     * player.load() で読んだ場合も触れるよう橋渡ししてある。
+     */
+    property meta;           // 読み出し専用
+    function readMeta(name);
     function getDynamicInput(index);
 
     /**
