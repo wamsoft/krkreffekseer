@@ -1,0 +1,189 @@
+/**
+ * 発生位置を動かしたときの挙動を見るための確認用スクリプト
+ *
+ * startup.tjs から -effect= が指定されたときだけ呼ばれる。
+ *
+ *   krkrZ.exe -readencoding=UTF-8 -effect=sample -shot=out -forcelog
+ *   krkrZ.exe -readencoding=UTF-8 -effect=sample -shot=out -dyn -forcelog
+ *   krkrZ.exe -readencoding=UTF-8 -effect=sample -shot=out -still -forcelog
+ *
+ * data/<-effect の値>.efkzip を読み、90 フレーム進めた絵を data/<-shot の値>.png へ出す。
+ * 吉里吉里の起動オプションは値から拡張子を落とすので、引数に拡張子は付けないこと
+ * (-shot=a.png が -shot=a になり、余った ".png" が別の引数として扱われる)。
+ *
+ *   既定   … setCoord() でエフェクトごと動かす
+ *   -dyn   … 配置は動かさず、動的パラメータで発生位置だけを動かす
+ *   -still … 何も動かさない (エフェクトに焼き込んだ軌道の確認用)
+ *   -offset=N … -dyn / -still のとき、配置を (N, N) へずらす
+ *
+ * パーティクルが発生位置に剛体追従するなら「今の位置に固まり 1 つ」、
+ * 発生時の位置に置き去りになるなら「軌跡の帯」になるので一目で区別が付く。
+ */
+
+// 読むエフェクトと保存先。kirikiri のオプション解析は値から拡張子を落とすので
+// (-shot=a.png が -shot=a になる) 拡張子はスクリプト側で足す。
+var EFFECT_FILE = "" + System.getArgument("-effect") + ".efkzip";
+var SHOT_FILE   = "" + System.getArgument("-shot") + ".png";
+// -still 指定時はプレイヤーを動かさない (エフェクト側に焼き込んだ軌道の確認用)
+var STILL = System.getArgument("-still") !== void;
+// -dyn 指定時はプレイヤーは動かさず、動的パラメータで発生位置だけを動かす
+var DYN = System.getArgument("-dyn") !== void;
+// -offset=N 指定時は、レイアウトを (N, N) にずらしたうえで発生位置を動かす
+var OFFSET = System.getArgument("-offset");
+OFFSET = (OFFSET === void) ? 0 : +OFFSET;
+
+var SCREEN_W = 1280;
+var SCREEN_H = 720;
+var FRAMES   = 90;
+
+class EffekseerMotionTest extends Window
+{
+    var adaptor, device, effect, player, back, dest, timer;
+    var frameCount = 0;
+    var shotName;
+
+    function EffekseerMotionTest()
+    {
+        super.Window();
+        caption = "emitter move test";
+        setInnerSize(SCREEN_W, SCREEN_H);
+
+        back = new Layer(this, null);
+        back.setImageSize(SCREEN_W, SCREEN_H);
+        back.setSize(SCREEN_W, SCREEN_H);
+        back.setPos(0, 0);
+        drawGrid(back);
+        back.visible = true;
+        add(back);
+
+        dest = new Layer(this, back);
+        dest.setImageSize(SCREEN_W, SCREEN_H);
+        dest.setSize(SCREEN_W, SCREEN_H);
+        dest.setPos(0, 0);
+        dest.type = ltAdditive;
+        dest.visible = true;
+        add(dest);
+
+        adaptor = new GLESAdaptor(this);
+        adaptor.setScreenSize(SCREEN_W, SCREEN_H);
+        adaptor.makeCurrent();
+
+        device = new EffekseerDevice(adaptor);
+        // 素材を明示的に作ると effect.meta / readMeta() が触れる
+        // (player.load() でも再生はできるが、その場合 player.effect は void)
+        effect = new EffekseerEffect(device);
+        // このエディタの出力は最初からピクセル単位なので拡大しない
+        effect.load(EFFECT_FILE, 1);
+
+        player = new EffekseerPlayer(device);
+        player.loadEffect(effect);
+        player.setCoord(pathX(0), pathY(0));
+        player.play();
+
+        shotName = SHOT_FILE;
+
+        // .efkzip なら付属情報 (effect.json) が自動で読まれている
+        var meta = player.effect !== void ? player.effect.meta : void;
+        if (meta !== void) {
+            Debug.message("meta.emitterMotion=" + meta.emitterMotion);
+            if (meta.dynamicInputs !== void)
+                Debug.message("dynamicInputs=" + meta.dynamicInputs.count
+                              + " first=" + meta.dynamicInputs[0].name
+                              + "/" + meta.dynamicInputs[0].index);
+            if (meta.motions !== void) {
+                Debug.message("motions=" + meta.motions.count
+                              + " first=" + meta.motions[0].name
+                              + " frames=" + meta.motions[0].frames);
+                // 軌道そのものも ZIP から読める
+                var m = player.effect.readMeta(meta.motions[0].file);
+                Debug.message("points=" + m.points.count
+                              + " head=" + m.points[0].x + "," + m.points[0].y);
+            }
+        }
+
+        timer = new Timer(this, "onFrame");
+        timer.interval = 16;
+        timer.enabled = true;
+        add(timer);
+    }
+
+    // 画面を横切る軌道 (左から右へ + 上下に振る)
+    function sweepX(f) { return -480 + 960 * f / FRAMES; }
+    // 書き出される軌道は画面の流儀 (Y 下向き) なので符号を合わせる
+    function sweepY(f) { return -160 * Math.sin(f / FRAMES * 3.14159265 * 2); }
+    function pathX(f) { return (STILL || DYN) ? OFFSET : sweepX(f); }
+    function pathY(f) { return (STILL || DYN) ? OFFSET : sweepY(f); }
+
+    function drawGrid(layer)
+    {
+        layer.fillRect(0, 0, SCREEN_W, SCREEN_H, 0xFF102030);
+        for (var x = 0; x < SCREEN_W; x += 100)
+            layer.fillRect(x, 0, 1, SCREEN_H, 0xFF203040);
+        for (var y = 0; y < SCREEN_H; y += 100)
+            layer.fillRect(0, y, SCREEN_W, 1, 0xFF203040);
+        layer.fillRect(SCREEN_W / 2, 0, 1, SCREEN_H, 0xFF405060);
+        layer.fillRect(0, SCREEN_H / 2, SCREEN_W, 1, 0xFF405060);
+    }
+
+    function onFrame()
+    {
+        // 配置は progress より前に
+        if (DYN) {
+            // レイアウト (setCoord) は原点に置いたまま、発生位置だけを動かす
+            // 名前で差し込む。対応は effect.json から自動で入っている
+            player.setDynamicInputByName("emitter.x", sweepX(frameCount));
+            player.setDynamicInputByName("emitter.y", sweepY(frameCount));
+            player.setCoord(pathX(frameCount), pathY(frameCount));
+        } else {
+            player.setCoord(pathX(frameCount), pathY(frameCount));
+        }
+        player.progress(1000 / 60);
+
+        adaptor.capture(dest, onRender, this, 0x00000000);
+        dest.update();
+
+        frameCount++;
+
+        if (frameCount >= FRAMES) {
+            timer.enabled = false;
+            Debug.message("effect=" + EFFECT_FILE + " frames=" + frameCount
+                          + " playing=" + player.playing
+                          + " instances=" + player.instanceCount);
+            if (shotName !== void) saveShot(shotName);
+            System.exit(0);
+        }
+    }
+
+    function onRender(w, h, self)
+    {
+        self.device.onBeginScene(w, h);
+        self.player.render();
+        self.device.onEndScene();
+    }
+
+    function saveShot(name)
+    {
+        var shot = new Layer(this, back);
+        shot.visible = false;
+        shot.setImageSize(SCREEN_W, SCREEN_H);
+        shot.setSize(SCREEN_W, SCREEN_H);
+        shot.copyRect(0, 0, back, 0, 0, SCREEN_W, SCREEN_H);
+        shot.operateRect(0, 0, dest, 0, 0, SCREEN_W, SCREEN_H, omAdditive);
+        shot.saveLayerImage(name, "png24");
+        invalidate shot;
+        Debug.message("saved: " + name);
+    }
+
+    function finalize()
+    {
+        if (timer !== void) timer.enabled = false;
+        invalidate player  if player  !== void;
+        invalidate effect  if effect  !== void;
+        invalidate device  if device  !== void;
+        invalidate adaptor if adaptor !== void;
+        super.finalize(...);
+    }
+}
+
+var motionTestWindow = new EffekseerMotionTest();
+motionTestWindow.visible = true;

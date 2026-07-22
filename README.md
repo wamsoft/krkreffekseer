@@ -67,6 +67,35 @@ player.load("pack.efkzip", 100, "b.efkefc"); // 中のファイルを明示指�
 - ZIP 自体は吉里吉里のストレージ経由で開くので、XP3 アーカイブ内に置いても動きます。
 - 資材は ZIP 内の相対パスで解決され、見つからなければファイル名だけでも探します
   （フォルダ構造を無視して固めた ZIP でも動く）。
+#### 付属情報 (effect.json)
+
+ZIP の中に `effect.json` を置いておくと、読み込み時に自動で解釈されて
+`effect.meta` から辞書として触れます。
+
+エフェクトのバイナリには**動的パラメータの名前が残りません**。入るのは既定値と
+コンパイル済みのコードだけで、本来は番号でしか触れないため、名前で扱いたい場合は
+名前と番号の対応を横に置いておく必要があります。
+
+```json
+{
+  "dynamicInputs": [{ "index": 0, "name": "emitter.x" }, { "index": 1, "name": "emitter.y" }],
+  "motions": [{ "name": "swing", "file": "motion/swing.json" }]
+}
+```
+
+```tjs
+player.setDynamicInputByName("emitter.x", 120);   // 対応は自動で入っている
+
+var meta = effect.meta;                            // 中身をそのまま見たいとき
+var path = effect.readMeta(meta.motions[0].file);  // ZIP 内の他の JSON も読める
+```
+
+意味づけがあるのは `dynamicInputs`（名前の対応表として取り込む）と `motions`
+（付属ファイルの一覧）だけで、残りは解釈せずそのまま渡します。
+`effect.meta` を使うには `EffekseerEffect` を明示的に作って `player.loadEffect()` で
+渡してください（`player.load()` が内部で作る素材には TJS の器がありません）。
+`setDynamicInputByName()` はどちらの読み込み方でも使えます。
+
 - `.efkefc` / `.efk` の直接指定も可能です。この場合はエフェクトファイルと同じ
   ディレクトリが基準になり、見つからなければ吉里吉里の自動検索パスへ問い合わせます。
 
@@ -113,7 +142,8 @@ Effekseer は「更新したスナップショット」を描画します。そ�
 
 - Visual Studio (MSVC, C++17) / CMake 3.16+ / Ninja
 - [vcpkg](https://github.com/microsoft/vcpkg)（`VCPKG_ROOT` 環境変数を設定）
-  - `vcpkg.json` のマニフェストで `minizip-ng` が自動導入されます（`.efkzip` 用）
+  - `vcpkg.json` のマニフェストで `minizip-ng`（`.efkzip` 用）と
+    `picojson`（`effect.json` 用）が自動導入されます
 - 兄弟ディレクトリとして `../tp_stub` と `../ncbind`
   （`tp_stub` の位置は `-DTPSTUB_DIR=...` で変更可）
 - Effekseer 本体（`external/Effekseer` サブモジュール）

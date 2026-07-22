@@ -204,6 +204,46 @@ class EffekseerEffect {
   void unloadResources();
   void reloadResources();
 
+  /**
+   * .efkzip に同梱された付属情報 (effect.json)
+   *
+   * エフェクトのバイナリには「動的パラメータの名前」が残らない。入るのは
+   * 既定値とコンパイル済みのコードだけで、番号でしか触れない。そこで名前と
+   * 番号の対応や、同梱した軌道の一覧を JSON で持たせておく約束にしてある。
+   * .efkzip を読んだ時点で自動的に解釈し、辞書として持つ (無ければ void)。
+   *
+   * 決まっているのは effect.json という名前と、次の 2 つの意味づけだけ:
+   *   dynamicInputs … [ %[ name:"emitter.x", index:0 ], ... ]
+   *                   setDynamicInputByName() の対応表として自動で取り込む
+   *   motions       … [ %[ name:"...", file:"motion/....json", ... ], ... ]
+   * 残りは解釈せずそのまま渡すので、組み込み側で好きに使える。
+   */
+  tTJSVariant getMeta() const { return mMeta; }
+
+  /**
+   * .efkzip 内の JSON ファイルを読んで辞書 / 配列として返す
+   * @param name ZIP 内のパス ("motion/swing.json" など)
+   * @return 解釈できなければ void
+   */
+  tTJSVariant readMeta(ttstr name);
+
+  /**
+   * 動的パラメータの名前と入力番号の対応を差し替える
+   *
+   * .efkzip なら effect.json から自動で入るので、普通は呼ばなくてよい。
+   * .efk / .efkefc を直接読んだ場合や、名前を付け替えたい場合に使う。
+   *
+   * 受け付ける形は 2 通り:
+   *   配列 … 要素が %[ name:"emitter.x", index:0 ] の辞書、または名前の文字列
+   *          (文字列だけなら並び順がそのまま入力番号になる)
+   *   辞書 … %[ "emitter.x" => 0 ] のように名前から番号を引ける形
+   * void を渡すと登録を消す。
+   */
+  void setDynamicInputNames(tTJSVariant names);
+
+  //! 登録した対応から入力番号を引く。見つからなければ -1
+  tjs_int findDynamicInput(ttstr name) const;
+
  protected:
   void doLoad(const ttstr &filename, tjs_real magnification,
               const ttstr &entry = ttstr());
@@ -222,6 +262,13 @@ class EffekseerEffect {
   ttstr mFilename;
   tjs_real mMagnification;
   tjs_uint32 mGeneration;
+
+  //! effect.json (.efkzip のとき自動で読む)
+  tTJSVariant mMeta;
+  //! 配列で登録された名前と入力番号の対応
+  std::vector<std::pair<ttstr, tjs_int>> mDynamicInputNames;
+  //! 辞書で登録された場合は引くときにそのまま参照する
+  tTJSVariant mDynamicInputDict;
 };
 
 /**
@@ -312,6 +359,9 @@ class EffekseerPlayer {
   //! エフェクト内の「動的パラメータ」(Effekseer エディタの Dynamic Input)
   void setDynamicInput(tjs_int index, tjs_real value);
   tjs_real getDynamicInput(tjs_int index);
+  //! 同上を名前で。対応は .efkzip の effect.json から自動で入る
+  void setDynamicInputByName(ttstr name, tjs_real value);
+  tjs_real getDynamicInputByName(ttstr name);
   //! エフェクト内のトリガー送出
   void sendTrigger(tjs_int index);
 
@@ -320,6 +370,8 @@ class EffekseerPlayer {
  private:
   void applyMatrix();
   Effekseer::EffectRef currentEffect();
+  //! 名前の対応表を引くために、素材オブジェクトそのものが要る
+  EffekseerEffect *currentEffectObject();
 
   //! デバイスは先に破棄されうるので毎回トークン越しに参照する
   EffekseerDevice *device() const {

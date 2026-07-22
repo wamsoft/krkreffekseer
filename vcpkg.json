@@ -2,6 +2,7 @@
   "name": "krkreffekseer",
   "version": "1.0.0",
   "dependencies": [
-    "minizip-ng"
+    "minizip-ng",
+    "picojson"
   ]
 }

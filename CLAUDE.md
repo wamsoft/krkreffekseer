@@ -133,6 +133,11 @@ one of the three substitutions has broken.
   as `RawCallback` handlers that inspect `numparams` themselves.
 - **`iTJSBinaryStream::GetPosition()` is declared but not defined in tp_stub.** `KrkrFileReader`
   tracks the position itself.
+- **ncbind cannot bind `const ttstr&` parameters.** `paramsFunctor` fails to instantiate for
+  reference-to-const arguments; take `ttstr` by value in anything registered with `NCB_METHOD`.
+- **`player.effect` is only set when the player was given a shared `EffekseerEffect`.**
+  `player.load()` builds a private one that has no TJS wrapper, so `effect.meta` is
+  unreachable that way. `setDynamicInputByName()` works either way.
 - **Device rebuilds invalidate resources.** `setCapacity()` / `premultipliedAlpha` destroy
   and recreate the manager and renderer. `EffekseerDevice` carries a generation counter;
   `EffekseerEffect` records it at load time and drops its `EffectRef` when it no longer
@@ -147,6 +152,15 @@ An Effekseer effect is `.efkefc` + textures/models, so a single-file bundle matt
 packaging. `.efkzip` is a plain ZIP of the effect and its resources, mirroring how the
 Live2D plugin handles `.l2d` (see `../live2d/zipinfo.{h,cpp}` — the minizip-ng I/O
 callback approach here is copied from it).
+
+A `.efkzip` may also carry **`effect.json`**, read automatically on load and exposed as
+`effect.meta` (picojson -> TJS dictionary). Only two keys are given meaning — `dynamicInputs`
+(registered as the name->index table behind `setDynamicInputByName`) and `motions` (a list of
+side-car files readable with `readMeta()`); everything else is passed through untouched. This
+exists because **an effect binary does not retain dynamic-parameter names** — only default
+values and compiled bytecode — so names have to travel beside it. picojson is pulled in with
+`find_path` rather than `find_package`: it is header-only and ships no CMake config, matching
+how krkrz_dev consumes it.
 
 `EffekseerZip` (`src/EffectZip.{h,cpp}`) drives minizip-ng through `iTJSBinaryStream`, so
 a `.efkzip` inside an XP3 archive opens fine. On load, `materialPath` is set to

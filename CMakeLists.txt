@@ -18,6 +18,11 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/EffekseerLib.cmake)
 # .efkzip (エフェクト一式を固めた ZIP) の読み出しに使用
 find_package(minizip-ng CONFIG REQUIRED)
 
+# .efkzip に同梱された付属情報 (effect.json) の読み出しに使用。
+# ヘッダだけのライブラリで CMake の設定ファイルを持たないので、
+# 新しい吉里吉里本体 (krkrz_dev) と同じくインクルードパスだけを引く。
+find_path(PICOJSON_INCLUDE_DIRS "picojson/picojson.h" REQUIRED)
+
 krkrz_plugin(krkreffekseer
     NCBIND
     SOURCES
@@ -33,6 +38,7 @@ krkrz_plugin(krkreffekseer
     INCLUDES
         # <GL/gl.h> を glad GLES へすり替えるシムと GLHook の宣言
         ${CMAKE_CURRENT_SOURCE_DIR}/compat
+        ${PICOJSON_INCLUDE_DIRS}
     LIBRARIES
         effekseer_runtime
         glad

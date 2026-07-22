@@ -282,6 +282,52 @@ class EffekseerEffect {
     function unloadResources();
     function reloadResources();
 
+    /**
+     * .efkzip に同梱された付属情報 (effect.json)。無ければ void
+     *
+     * エフェクトのバイナリには「動的パラメータの名前」が残らない。入るのは
+     * 既定値とコンパイル済みのコードだけで、本来は番号でしか触れない。そこで
+     * 名前と番号の対応などを JSON で持たせておく約束にしてある。
+     * .efkzip を読んだ時点で自動的に解釈されるので、読み込み側の手続きは要らない。
+     *
+     * 意味づけが決まっているのは次の 2 つだけで、残りはそのまま渡される:
+     *   dynamicInputs … [ %[ name:"emitter.x", index:0 ], ... ]
+     *                   setDynamicInputByName() の対応表として自動で取り込まれる
+     *   motions       … [ %[ name:"...", file:"motion/....json", ... ], ... ]
+     *
+     *   var meta = effect.meta;
+     *   if (meta !== void && meta.motions !== void)
+     *       var path = effect.readMeta(meta.motions[0].file);
+     */
+    property meta;           // 読み出し専用
+
+    /**
+     * .efkzip 内の JSON ファイルを辞書 / 配列として読む
+     * @param name ZIP 内のパス
+     * @return 解釈できなければ void
+     */
+    function readMeta(name);
+
+    /**
+     * 動的パラメータの名前と入力番号の対応を差し替える
+     *
+     * .efkzip なら effect.json から自動で入るので普通は呼ばなくてよい。
+     * .efk / .efkefc を直接読んだ場合や、名前を付け替えたい場合に使う。
+     *
+     *   effect.setDynamicInputNames(%[ "emitter.x" => 0, "emitter.y" => 1 ]);
+     *   effect.setDynamicInputNames(["emitter.x", "emitter.y"]);  // 並び順が番号
+     *   effect.setDynamicInputNames([ %[ name:"emitter.x", index:0 ] ]);
+     *
+     * void を渡すと登録を消す。
+     */
+    function setDynamicInputNames(names);
+
+    /**
+     * 登録した対応から入力番号を引く
+     * @return 見つからなければ -1
+     */
+    function findDynamicInput(name);
+
     property loaded;         // 読み出し専用: 読み込み済みか
     property filename;       // 読み出し専用: 正規化済みストレージ名
     property magnification;  // 読み出し専用: 読み込み時拡大率
@@ -470,6 +516,17 @@ class EffekseerPlayer {
      * 範囲外の index は無視される (取得は 0 を返す)。
      */
     function setDynamicInput(index, value);
+
+    /**
+     * 動的パラメータを名前で差し込む / 読む
+     * 対応は .efkzip の effect.json から自動で入る
+     * (EffekseerEffect.setDynamicInputNames() で差し替えもできる)。
+     * 知らない名前を渡すと例外。
+     *
+     *   player.setDynamicInputByName("emitter.x", 120);
+     */
+    function setDynamicInputByName(name, value);
+    function getDynamicInputByName(name);
     function getDynamicInput(index);
 
     /**

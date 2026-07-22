@@ -7,7 +7,10 @@
  *   3. krkrZ.exe -readencoding=UTF-8 で起動する
  *      (このスクリプトは UTF-8 なので -readencoding の指定が必要)
  *
- *   -shot=out.png … 60 フレーム進めた結果を PNG 保存して終了する (自動確認用)
+ *   -shot=out … 60 フレーム進めた結果を PNG 保存して終了する (自動確認用)
+ *               吉里吉里は起動オプションの値から拡張子を落とすので拡張子は付けない
+ *   -effect=名前 … data/<名前>.efkzip を読んで motiontest.tjs へ渡す
+ *                  (発生位置を動かしたときの挙動を見る確認用)
  *
  * 操作:
  *   矢印キー … エフェクトの表示位置を移動
@@ -96,6 +99,7 @@ class EffekseerSample extends Window
 
         lastTick = System.getTickCount();
         shotName = System.getArgument("-shot");
+        if (shotName !== void) shotName += ".png";
 
         timer = new Timer(this, "onFrame");
         timer.interval = 16;
@@ -212,5 +216,11 @@ class EffekseerSample extends Window
     }
 }
 
-var win = new EffekseerSample();
-win.visible = true;
+// -effect= が指定されたときは、発生位置の動きを見るほうへ渡す。
+// (var とクラス宣言はトップレベルに置いたままにしたいので、分岐はここだけ)
+if (System.getArgument("-effect") !== void) {
+    Scripts.execStorage("motiontest.tjs");
+} else {
+    var win = new EffekseerSample();
+    win.visible = true;
+}

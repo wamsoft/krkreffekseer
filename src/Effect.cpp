@@ -20,6 +20,8 @@
 
 #include <ncbind.hpp>
 
+#include <picojson/picojson.h>
+
 #include <cmath>
 #include <vector>
 
@@ -78,6 +80,64 @@ void DictSet(iTJSDispatch2 *obj, const tjs_char *name, const tTJSVariant &value)
 tTJSVariant DictResult(iTJSDispatch2 *obj) {
   tTJSVariant result(obj, obj);
   obj->Release();
+  return result;
+}
+
+//! picojson の値を TJS の値へ写す (辞書 -> Dictionary / 配列 -> Array)
+tTJSVariant JsonToVariant(const picojson::value &value) {
+  if (value.is<picojson::object>()) {
+    iTJSDispatch2 *obj = CreateDict();
+    if (!obj) return tTJSVariant();
+    for (const auto &member : value.get<picojson::object>()) {
+      tjs_string name;
+      TVPUtf8ToUtf16(name, member.first);
+      DictSet(obj, name.c_str(), JsonToVariant(member.second));
+    }
+    return DictResult(obj);
+  }
+  if (value.is<picojson::array>()) {
+    iTJSDispatch2 *obj = TJSCreateArrayObject();
+    if (!obj) return tTJSVariant();
+    const picojson::array &items = value.get<picojson::array>();
+    for (tjs_int i = 0; i < (tjs_int)items.size(); i++) {
+      tTJSVariant v = JsonToVariant(items[i]);
+      obj->PropSetByNum(TJS_MEMBERENSURE, i, &v, obj);
+    }
+    return DictResult(obj);
+  }
+  if (value.is<std::string>()) {
+    tjs_string text;
+    TVPUtf8ToUtf16(text, value.get<std::string>());
+    return tTJSVariant(text.c_str());
+  }
+  if (value.is<double>()) {
+    double n = value.get<double>();
+    // 整数で表せるものは整数にしておく (添字などにそのまま使えるように)
+    if (n == (double)(tjs_int)n) return tTJSVariant((tjs_int)n);
+    return tTJSVariant((tjs_real)n);
+  }
+  if (value.is<bool>()) return tTJSVariant(value.get<bool>() ? 1 : 0);
+  return tTJSVariant();  // null
+}
+
+//! バイト列を JSON として解釈する。壊れていれば void
+tTJSVariant ParseJson(const std::vector<tjs_uint8> &bytes) {
+  if (bytes.empty()) return tTJSVariant();
+  const char *begin = (const char *)bytes.data();
+  picojson::value value;
+  std::string error;
+  picojson::parse(value, begin, begin + bytes.size(), &error);
+  if (!error.empty()) return tTJSVariant();
+  return JsonToVariant(value);
+}
+
+//! TJS のオブジェクトから名前でメンバを取る。無ければ void
+tTJSVariant MemberOf(const tTJSVariant &object, const tjs_char *name) {
+  if (object.Type() != tvtObject) return tTJSVariant();
+  iTJSDispatch2 *obj = object.AsObjectNoAddRef();
+  if (!obj) return tTJSVariant();
+  tTJSVariant result;
+  if (TJS_FAILED(obj->PropGet(0, name, NULL, &result, obj))) return tTJSVariant();
   return result;
 }
 
@@ -496,6 +556,67 @@ void EffekseerEffect::clear() {
   mFilename = ttstr();
   mMagnification = 1.0;
   mGeneration = 0;
+  mMeta.Clear();
+  mDynamicInputNames.clear();
+  mDynamicInputDict.Clear();
+}
+
+// --- 付属情報 (effect.json) -------------------------------------------------
+
+tTJSVariant EffekseerEffect::readMeta(ttstr name) {
+  if (!mZip) return tTJSVariant();
+  std::string entry;
+  TVPUtf16ToUtf8(entry, name.c_str());
+  std::vector<tjs_uint8> bytes;
+  if (!mZip->read(entry, bytes)) return tTJSVariant();
+  return ParseJson(bytes);
+}
+
+void EffekseerEffect::setDynamicInputNames(tTJSVariant names) {
+  mDynamicInputNames.clear();
+  mDynamicInputDict.Clear();
+  if (names.Type() != tvtObject) return;
+
+  iTJSDispatch2 *obj = names.AsObjectNoAddRef();
+  if (!obj) return;
+
+  // 配列なら要素を並べ直して持つ。辞書ならそのまま持って引くときに参照する。
+  if (TJS_FAILED(obj->IsInstanceOf(0, NULL, NULL, TJS_W("Array"), obj))) {
+    mDynamicInputDict = names;
+    return;
+  }
+
+  tTJSVariant countVar;
+  if (TJS_FAILED(obj->PropGet(0, TJS_W("count"), NULL, &countVar, obj))) return;
+  const tjs_int count = (tjs_int)countVar;
+
+  for (tjs_int i = 0; i < count; i++) {
+    tTJSVariant item;
+    if (TJS_FAILED(obj->PropGetByNum(0, i, &item, obj))) continue;
+
+    if (item.Type() == tvtString) {
+      // 名前だけ並べた形。並び順がそのまま入力番号になる。
+      mDynamicInputNames.emplace_back(ttstr(item), i);
+      continue;
+    }
+
+    tTJSVariant name = MemberOf(item, TJS_W("name"));
+    if (name.Type() != tvtString) continue;
+    tTJSVariant index = MemberOf(item, TJS_W("index"));
+    mDynamicInputNames.emplace_back(
+        ttstr(name), index.Type() == tvtVoid ? i : (tjs_int)index);
+  }
+}
+
+tjs_int EffekseerEffect::findDynamicInput(ttstr name) const {
+  for (const auto &entry : mDynamicInputNames) {
+    if (entry.first == name) return entry.second;
+  }
+  if (mDynamicInputDict.Type() == tvtObject) {
+    tTJSVariant index = MemberOf(mDynamicInputDict, name.c_str());
+    if (index.Type() != tvtVoid) return (tjs_int)index;
+  }
+  return -1;
 }
 
 const Effekseer::EffectRef &EffekseerEffect::GetEffect() {
@@ -591,6 +712,13 @@ void EffekseerEffect::doLoad(const ttstr &filename, tjs_real magnification,
   mFilename = fullname;
   mMagnification = magnification;
   mGeneration = device()->GetGeneration();
+
+  // ZIP に付属情報があれば読んでおく。動的パラメータの名前はそのまま取り込むので、
+  // 読み込み側は何もしなくても setDynamicInputByName() が使える。
+  if (mZip) {
+    mMeta = readMeta(ttstr(TJS_W("effect.json")));
+    setDynamicInputNames(MemberOf(mMeta, TJS_W("dynamicInputs")));
+  }
 }
 
 tjs_error EffekseerEffect::load(tTJSVariant *result, tjs_int numparams,
@@ -677,14 +805,18 @@ EffekseerPlayer::~EffekseerPlayer() {
   mDeviceObj.Clear();
 }
 
-Effekseer::EffectRef EffekseerPlayer::currentEffect() {
-  if (mOwnEffect) return mOwnEffect->GetEffect();
+EffekseerEffect *EffekseerPlayer::currentEffectObject() {
+  if (mOwnEffect) return mOwnEffect;
   if (mEffectObj.Type() == tvtObject) {
-    EffekseerEffect *effect = ncbInstanceAdaptor<EffekseerEffect>::GetNativeInstance(
+    return ncbInstanceAdaptor<EffekseerEffect>::GetNativeInstance(
         mEffectObj.AsObjectNoAddRef());
-    if (effect) return effect->GetEffect();
   }
-  return Effekseer::EffectRef();
+  return nullptr;
+}
+
+Effekseer::EffectRef EffekseerPlayer::currentEffect() {
+  EffekseerEffect *effect = currentEffectObject();
+  return effect ? effect->GetEffect() : Effekseer::EffectRef();
 }
 
 bool EffekseerPlayer::isLoaded() { return currentEffect() != nullptr; }
@@ -1032,6 +1164,24 @@ tjs_real EffekseerPlayer::getDynamicInput(tjs_int index) {
   return 0.0;
 }
 
+void EffekseerPlayer::setDynamicInputByName(ttstr name, tjs_real value) {
+  EffekseerEffect *effect = currentEffectObject();
+  const tjs_int index = effect ? effect->findDynamicInput(name) : -1;
+  if (index < 0) {
+    TVPThrowExceptionMessage(TJS_W("Effekseer: unknown dynamic input : %1"), name);
+  }
+  setDynamicInput(index, value);
+}
+
+tjs_real EffekseerPlayer::getDynamicInputByName(ttstr name) {
+  EffekseerEffect *effect = currentEffectObject();
+  const tjs_int index = effect ? effect->findDynamicInput(name) : -1;
+  if (index < 0) {
+    TVPThrowExceptionMessage(TJS_W("Effekseer: unknown dynamic input : %1"), name);
+  }
+  return getDynamicInput(index);
+}
+
 void EffekseerPlayer::sendTrigger(tjs_int index) {
   if (isPlaying()) device()->GetManager()->SendTrigger(mHandle, (int32_t)index);
 }
@@ -1102,6 +1252,10 @@ NCB_REGISTER_CLASS(EffekseerEffect) {
   NCB_PROPERTY_RO(loaded, isLoaded);
   NCB_PROPERTY_RO(filename, getFilename);
   NCB_PROPERTY_RO(magnification, getMagnification);
+  NCB_PROPERTY_RO(meta, getMeta);
+  NCB_METHOD(readMeta);
+  NCB_METHOD(setDynamicInputNames);
+  NCB_METHOD(findDynamicInput);
   NCB_PROPERTY_RO(termMin, getTermMin);
   NCB_PROPERTY_RO(termMax, getTermMax);
 };
@@ -1163,6 +1317,8 @@ NCB_REGISTER_CLASS(EffekseerPlayer) {
   NCB_METHOD(setRandomSeed);
   NCB_METHOD(setDynamicInput);
   NCB_METHOD(getDynamicInput);
+  NCB_METHOD(setDynamicInputByName);
+  NCB_METHOD(getDynamicInputByName);
   NCB_METHOD(sendTrigger);
 
   NCB_PROPERTY_RO(instanceCount, getInstanceCount);
