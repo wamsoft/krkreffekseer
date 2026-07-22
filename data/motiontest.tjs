@@ -17,6 +17,7 @@
  *   -motion   … 同梱された軌道 (motion フォルダの JSON) を EffekseerMotion で流す
  *               -motion=名前 で軌道を選べる。省略時は最初の 1 本
  *   -offset=N … -dyn / -still / -motion のとき、配置を (N, N) へずらす
+ *   -frames=N … 進めるフレーム数 (既定 90)
  *
  * パーティクルが発生位置に剛体追従するなら「今の位置に固まり 1 つ」、
  * 発生時の位置に置き去りになるなら「軌跡の帯」になるので一目で区別が付く。
@@ -40,7 +41,9 @@ OFFSET = (OFFSET === void) ? 0 : +OFFSET;
 
 var SCREEN_W = 1280;
 var SCREEN_H = 720;
-var FRAMES   = 90;
+// -frames=N で進めるフレーム数を変えられる (定常状態を見たいとき用)
+var FRAMES = System.getArgument("-frames");
+FRAMES = (FRAMES === void) ? 90 : +FRAMES;
 
 class EffekseerMotionTest extends Window
 {
