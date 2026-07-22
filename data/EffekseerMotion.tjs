@@ -1,0 +1,169 @@
+// ============================================================================
+//  EffekseerMotion : .efkzip に同梱された「軌道」を再生して発生位置へ流し込む
+//
+//  エフェクト側の発生位置を動的パラメータに繋いだ状態で書き出しておくと、
+//  その値を外から差し込んで動かせる。軌道 (どのフレームでどこに居るか) は
+//  effect.json の motions に並んでいて、実体は motion/*.json に入っている。
+//
+//    var motion = loadEffekseerMotion(player, "swing");
+//    motion.play();
+//    ...
+//    motion.progress(tick);   // player.progress() より前に
+//
+//  座標は吉里吉里の配置と同じ「画面中央が原点 / X右・Y下 / ピクセル」。
+//  符号合わせはエフェクト側の式に入っているので、ここでは何もしない。
+//
+//  このファイルは krkreffekseer プラグイン (wamsoft_work/effekseer) の
+//  data/EffekseerMotion.tjs が本体。持ち込み先へはそのまま複製する。
+// ============================================================================
+
+class EffekseerMotion {
+
+	var _player;
+	var _points;     // [ %[ f:フレーム, x:, y: ] ] フレーム昇順
+	var _frames;     // 全体の長さ (フレーム)
+	var _loop;
+	var _xname;      // 差し込み先の動的パラメータ名
+	var _yname;
+	var _frame;      // 現在位置 (フレーム、実数)
+	var _playing;
+
+	/**
+	 * @param player EffekseerPlayer
+	 * @param motion 軌道ファイルの内容 (%[ frames:, loop:, points:[...] ])
+	 * @param xname  差し込み先の名前 (省略時 "emitter.x")
+	 * @param yname  同上
+	 */
+	function EffekseerMotion(player, motion, xname="emitter.x", yname="emitter.y") {
+		_player = player;
+		_points = motion.points;
+		_frames = motion.frames !== void ? +motion.frames : 0;
+		_loop   = motion.loop !== void ? +motion.loop : 0;
+		_xname  = xname;
+		_yname  = yname;
+		_frame   = 0;
+		_playing = false;
+		if (_frames <= 0 && _points !== void && _points.count > 0) {
+			_frames = +_points[_points.count - 1].f;
+		}
+	}
+
+	function finalize() {
+		_player = void;
+		_points = void;
+	}
+
+	property playing { getter() { return _playing; } }
+	property frames  { getter() { return _frames;  } }
+	property loop {
+		getter() { return _loop; }
+		setter(v) { _loop = v; }
+	}
+
+	//! 頭から再生する
+	function play() {
+		_frame = 0;
+		_playing = true;
+		apply();
+	}
+
+	//! 止める。位置はそのまま残る
+	function stop() {
+		_playing = false;
+	}
+
+	/**
+	 * 経過ぶん進めて、発生位置へ反映する
+	 * @param tick 経過時間 (ミリ秒)
+	 * @param frameRate 進行の基準フレームレート (既定 60)
+	 *
+	 * player.progress() より前に呼ぶこと。Effekseer は更新時の値で
+	 * スナップショットを作るので、後から入れても次のフレームまで効かない。
+	 */
+	function progress(tick, frameRate=60) {
+		if (!_playing) return;
+		_frame += tick * frameRate / 1000;
+		if (_frame >= _frames) {
+			if (_loop) {
+				// 端数を残したまま頭へ戻す (少しずつずれていかないように)
+				if (_frames > 0) _frame -= ((int)(_frame / _frames)) * _frames;
+			} else {
+				_frame = _frames;
+				_playing = false;
+			}
+		}
+		apply();
+	}
+
+	//! いまの位置を発生位置へ書き込む
+	function apply() {
+		if (_player === void || !isvalid _player) return;
+		var p = positionAt(_frame);
+		if (p === void) return;
+		_player.setDynamicInputByName(_xname, p.x);
+		_player.setDynamicInputByName(_yname, p.y);
+	}
+
+	/**
+	 * 指定フレームでの位置 (点と点の間は直線で埋める)
+	 * @return %[ x:, y: ] 点が無ければ void
+	 */
+	function positionAt(frame) {
+		if (_points === void || _points.count == 0) return;
+		var count = _points.count;
+		if (frame <= +_points[0].f) return %[ x: +_points[0].x, y: +_points[0].y ];
+
+		var last = _points[count - 1];
+		if (frame >= +last.f) return %[ x: +last.x, y: +last.y ];
+
+		// 点数はたかが知れているので素直に前から探す
+		for (var i = 1; i < count; i++) {
+			var b = _points[i];
+			if (frame > +b.f) continue;
+			var a = _points[i - 1];
+			var span = +b.f - +a.f;
+			var t = span > 0 ? (frame - +a.f) / span : 0;
+			return %[
+				x: +a.x + (+b.x - +a.x) * t,
+				y: +a.y + (+b.y - +a.y) * t
+			];
+		}
+	}
+}
+
+/**
+ * エフェクトに同梱されている軌道を名前で読んで EffekseerMotion を作る
+ * @param player EffekseerPlayer (.efkzip を読み込み済みであること)
+ * @param name   軌道の名前。省略すると最初の 1 本
+ * @return 見つからなければ void
+ *
+ * 差し込み先の名前は effect.json の dynamicInputs から拾う (末尾が .x / .y のもの)。
+ */
+function loadEffekseerMotion(player, name=void) {
+	var meta = player.meta;
+	if (meta === void || meta.motions === void) return;
+
+	var motions = meta.motions;
+	var found;
+	for (var i = 0; i < motions.count; i++) {
+		if (name === void || motions[i].name == name) {
+			found = motions[i];
+			break;
+		}
+	}
+	if (found === void || found.file === void) return;
+
+	var body = player.readMeta(found.file);
+	if (body === void || body.points === void) return;
+
+	var xname = "emitter.x", yname = "emitter.y";
+	if (meta.dynamicInputs !== void) {
+		var inputs = meta.dynamicInputs;
+		for (var i = 0; i < inputs.count; i++) {
+			var n = (string)inputs[i].name;
+			if (n.substr(n.length - 2) == ".x") xname = n;
+			if (n.substr(n.length - 2) == ".y") yname = n;
+		}
+	}
+	return new EffekseerMotion(player, body, xname, yname);
+}

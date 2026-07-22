@@ -219,6 +219,7 @@ class EffekseerSample extends Window
 // -effect= が指定されたときは、発生位置の動きを見るほうへ渡す。
 // (var とクラス宣言はトップレベルに置いたままにしたいので、分岐はここだけ)
 if (System.getArgument("-effect") !== void) {
+    Scripts.execStorage("EffekseerMotion.tjs");
     Scripts.execStorage("motiontest.tjs");
 } else {
     var win = new EffekseerSample();

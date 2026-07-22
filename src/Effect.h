@@ -362,6 +362,10 @@ class EffekseerPlayer {
   //! 同上を名前で。対応は .efkzip の effect.json から自動で入る
   void setDynamicInputByName(ttstr name, tjs_real value);
   tjs_real getDynamicInputByName(ttstr name);
+
+  //! 再生している素材の付属情報。player.load() で読んだ場合も触れるよう橋渡しする
+  tTJSVariant getMeta();
+  tTJSVariant readMeta(ttstr name);
   //! エフェクト内のトリガー送出
   void sendTrigger(tjs_int index);
 

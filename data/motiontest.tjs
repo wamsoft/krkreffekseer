@@ -14,7 +14,9 @@
  *   既定   … setCoord() でエフェクトごと動かす
  *   -dyn   … 配置は動かさず、動的パラメータで発生位置だけを動かす
  *   -still … 何も動かさない (エフェクトに焼き込んだ軌道の確認用)
- *   -offset=N … -dyn / -still のとき、配置を (N, N) へずらす
+ *   -motion   … 同梱された軌道 (motion フォルダの JSON) を EffekseerMotion で流す
+ *               -motion=名前 で軌道を選べる。省略時は最初の 1 本
+ *   -offset=N … -dyn / -still / -motion のとき、配置を (N, N) へずらす
  *
  * パーティクルが発生位置に剛体追従するなら「今の位置に固まり 1 つ」、
  * 発生時の位置に置き去りになるなら「軌跡の帯」になるので一目で区別が付く。
@@ -28,6 +30,10 @@ var SHOT_FILE   = "" + System.getArgument("-shot") + ".png";
 var STILL = System.getArgument("-still") !== void;
 // -dyn 指定時はプレイヤーは動かさず、動的パラメータで発生位置だけを動かす
 var DYN = System.getArgument("-dyn") !== void;
+// -motion 指定時は、同梱された軌道をそのまま流す。
+// 値なしで書くと吉里吉里が "yes" を入れるので、それは「最初の 1 本」とみなす。
+var MOTION = System.getArgument("-motion");
+if (MOTION == "yes" || MOTION == "") MOTION = "";
 // -offset=N 指定時は、レイアウトを (N, N) にずらしたうえで発生位置を動かす
 var OFFSET = System.getArgument("-offset");
 OFFSET = (OFFSET === void) ? 0 : +OFFSET;
@@ -38,7 +44,7 @@ var FRAMES   = 90;
 
 class EffekseerMotionTest extends Window
 {
-    var adaptor, device, effect, player, back, dest, timer;
+    var adaptor, device, effect, player, motion, back, dest, timer;
     var frameCount = 0;
     var shotName;
 
@@ -82,6 +88,17 @@ class EffekseerMotionTest extends Window
 
         shotName = SHOT_FILE;
 
+        if (MOTION !== void) {
+            // 同梱の軌道を読んで流す。名前が "" なら最初の 1 本
+            motion = loadEffekseerMotion(player, MOTION != "" ? MOTION : void);
+            if (motion === void) {
+                Debug.message("軌道が見つかりません: " + MOTION);
+            } else {
+                Debug.message("motion frames=" + motion.frames + " loop=" + motion.loop);
+                motion.play();
+            }
+        }
+
         // .efkzip なら付属情報 (effect.json) が自動で読まれている
         var meta = player.effect !== void ? player.effect.meta : void;
         if (meta !== void) {
@@ -111,8 +128,8 @@ class EffekseerMotionTest extends Window
     function sweepX(f) { return -480 + 960 * f / FRAMES; }
     // 書き出される軌道は画面の流儀 (Y 下向き) なので符号を合わせる
     function sweepY(f) { return -160 * Math.sin(f / FRAMES * 3.14159265 * 2); }
-    function pathX(f) { return (STILL || DYN) ? OFFSET : sweepX(f); }
-    function pathY(f) { return (STILL || DYN) ? OFFSET : sweepY(f); }
+    function pathX(f) { return (STILL || DYN || MOTION !== void) ? OFFSET : sweepX(f); }
+    function pathY(f) { return (STILL || DYN || MOTION !== void) ? OFFSET : sweepY(f); }
 
     function drawGrid(layer)
     {
@@ -128,7 +145,11 @@ class EffekseerMotionTest extends Window
     function onFrame()
     {
         // 配置は progress より前に
-        if (DYN) {
+        if (motion !== void) {
+            // 同梱の軌道を流す。発生位置への差し込みは EffekseerMotion がやる
+            motion.progress(1000 / 60);
+            player.setCoord(pathX(frameCount), pathY(frameCount));
+        } else if (DYN) {
             // レイアウト (setCoord) は原点に置いたまま、発生位置だけを動かす
             // 名前で差し込む。対応は effect.json から自動で入っている
             player.setDynamicInputByName("emitter.x", sweepX(frameCount));
@@ -177,6 +198,7 @@ class EffekseerMotionTest extends Window
     function finalize()
     {
         if (timer !== void) timer.enabled = false;
+        invalidate motion  if motion  !== void;
         invalidate player  if player  !== void;
         invalidate effect  if effect  !== void;
         invalidate device  if device  !== void;

@@ -1182,6 +1182,16 @@ tjs_real EffekseerPlayer::getDynamicInputByName(ttstr name) {
   return getDynamicInput(index);
 }
 
+tTJSVariant EffekseerPlayer::getMeta() {
+  EffekseerEffect *effect = currentEffectObject();
+  return effect ? effect->getMeta() : tTJSVariant();
+}
+
+tTJSVariant EffekseerPlayer::readMeta(ttstr name) {
+  EffekseerEffect *effect = currentEffectObject();
+  return effect ? effect->readMeta(name) : tTJSVariant();
+}
+
 void EffekseerPlayer::sendTrigger(tjs_int index) {
   if (isPlaying()) device()->GetManager()->SendTrigger(mHandle, (int32_t)index);
 }
@@ -1319,6 +1329,8 @@ NCB_REGISTER_CLASS(EffekseerPlayer) {
   NCB_METHOD(getDynamicInput);
   NCB_METHOD(setDynamicInputByName);
   NCB_METHOD(getDynamicInputByName);
+  NCB_PROPERTY_RO(meta, getMeta);
+  NCB_METHOD(readMeta);
   NCB_METHOD(sendTrigger);
 
   NCB_PROPERTY_RO(instanceCount, getInstanceCount);

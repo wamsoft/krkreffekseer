@@ -92,6 +92,26 @@ var path = effect.readMeta(meta.motions[0].file);  // ZIP 内の他の JSON も�
 
 意味づけがあるのは `dynamicInputs`（名前の対応表として取り込む）と `motions`
 （付属ファイルの一覧）だけで、残りは解釈せずそのまま渡します。
+
+#### 軌道の再生 (EffekseerMotion.tjs)
+
+`motions` に並んでいる「軌道」（どのフレームでどこに居るか）を流すための TJS を
+`data/EffekseerMotion.tjs` に置いてあります。プラグイン本体の機能ではないので、
+持ち込み先へはこのファイルごと複製してください。
+
+```tjs
+Scripts.execStorage("EffekseerMotion.tjs");
+
+var motion = loadEffekseerMotion(player, "swing");   // 名前省略で最初の 1 本
+motion.play();
+
+// 毎フレーム。player.progress() より前に呼ぶこと
+motion.progress(tick);
+player.progress(tick);
+```
+
+点と点の間は直線で埋めます。差し込み先の名前は `dynamicInputs` の中の
+末尾が `.x` / `.y` のものを使います。
 `effect.meta` を使うには `EffekseerEffect` を明示的に作って `player.loadEffect()` で
 渡してください（`player.load()` が内部で作る素材には TJS の器がありません）。
 `setDynamicInputByName()` はどちらの読み込み方でも使えます。

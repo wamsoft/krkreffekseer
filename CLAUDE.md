@@ -131,13 +131,21 @@ one of the three substitutions has broken.
   `numparams < ArgsCount`, so C++ default arguments do *not* become optional TJS arguments.
   Optional parameters (`load(file[, magnification])`, `play([startFrame])`) are implemented
   as `RawCallback` handlers that inspect `numparams` themselves.
+- **TJS block comments nest.** A `/*` inside a `/** ... */` doc comment opens a second
+  level and swallows the rest of the file ("comment not terminated at EOF"). Do not write
+  glob patterns like `motion/*.json` inside block comments.
+- **Sub-frame spawning samples an interpolated parent matrix.** When a node's position is
+  driven per frame (dynamic parameter or FCurve) and the generation interval is under one
+  frame, a few particles land off the intended path. It is identical whether the value comes
+  from a formula or from a replayed timeline, so it is not a host-side bug.
 - **`iTJSBinaryStream::GetPosition()` is declared but not defined in tp_stub.** `KrkrFileReader`
   tracks the position itself.
 - **ncbind cannot bind `const ttstr&` parameters.** `paramsFunctor` fails to instantiate for
   reference-to-const arguments; take `ttstr` by value in anything registered with `NCB_METHOD`.
 - **`player.effect` is only set when the player was given a shared `EffekseerEffect`.**
-  `player.load()` builds a private one that has no TJS wrapper, so `effect.meta` is
-  unreachable that way. `setDynamicInputByName()` works either way.
+  `player.load()` builds a private one that has no TJS wrapper. `player.meta` /
+  `player.readMeta()` / `setDynamicInputByName()` bridge to it so both load paths work;
+  `player.effect` itself stays void.
 - **Device rebuilds invalidate resources.** `setCapacity()` / `premultipliedAlpha` destroy
   and recreate the manager and renderer. `EffekseerDevice` carries a generation counter;
   `EffekseerEffect` records it at load time and drops its `EffectRef` when it no longer
