@@ -9,3 +9,6 @@ libGLESv2.dll
 
 # サンプルが書き出すスクリーンショット
 data/*.png
+
+# 動作確認用のエフェクト素材 (配布対象外)
+data/*.efkzip

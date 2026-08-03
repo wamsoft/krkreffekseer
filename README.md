@@ -4,7 +4,8 @@
 (`.efk` / `.efkefc`) を、吉里吉里Z (TJS) 上で再生・描画するプラグインです。
 描画は吉里吉里側が用意した **OpenGL ES コンテキスト**に対して行います。
 
-インターフェースは同ワークスペースの M2Motion プラグイン (`krkrmotion`) に準じています。
+インターフェースは同ワークスペースの Live2D プラグイン (`krkrlive2d`) と同じ流儀の、
+Device / 素材 / Player の 3 クラス構成です。
 
 | クラス | 役割 |
 |---|---|
@@ -14,12 +15,23 @@
 
 全 API・引数の詳細は **[`manual.tjs`](manual.tjs)** を参照してください。
 
+### GL コンテキストの提供元 (oglbase)
+
+`EffekseerDevice` のコンストラクタには **`oglbase`**（`GLGetProcAddress` を保持する
+OpenGL コンテキストオブジェクト）を渡します。これには以下のいずれかを指定できます。
+
+- **`krkrgles` プラグイン**の `GLESAdaptor`
+- **新しい吉里吉里Z の `OGLDrawDevice`**（本体組み込みの OpenGL 描画デバイス）
+
+`EffekseerDevice` は生成時にカレントだった GL コンテキストに対して初期化されます。
+`onBeginScene` / `onEndScene` / `render` も同じコンテキストで呼び出してください。
+
 ## 使い方（概略）
 
 ```tjs
 Plugins.link("krkreffekseer.dll");
 
-// GLコンテキスト提供元 (gles.dll の GLESAdaptor など) を渡す
+// GLコンテキスト提供元 (krkrgles の GLESAdaptor / 吉里吉里Z の OGLDrawDevice) を渡す
 var dev = new EffekseerDevice(oglbase);
 
 var player = new EffekseerPlayer(dev);
@@ -121,7 +133,7 @@ player.progress(tick);
 
 ### 座標系と拡大率
 
-- 配置座標は**画面中央が原点**のピクセル座標（X 右 / Y 下）。M2Motion・Live2D
+- 配置座標は**画面中央が原点**のピクセル座標（X 右 / Y 下）。Live2D
   プラグインと同じ流儀です。1280x720 なら左上が `(-640,-360)`、右下が `(640,360)`。
   吉里吉里のレイヤ座標から持ってくる場合は画面の半分を引いてください。
   Effekseer 内部は右手系 Y-up ですが、プラグインが対応付けるため、
@@ -272,4 +284,6 @@ data/startup.tjs          そのまま実行できる動作確認サンプル
 - **glad** — 生成コードは Public Domain / WTFPL / CC0、
   同梱の `KHR/khrplatform.h` は Khronos のライセンスに従います。
 - **吉里吉里Z / tp_stub / ncbind** — 各配布元のライセンスに従います。
-- **本プラグインのソース** — ライセンス条件は後日明記します。(TBD)
+- **本プラグイン (krkreffekseer) のソース** — **PUBLIC DOMAIN** として扱います。
+  自由に利用・改変・再配布して構いません（無保証）。ただし静的リンクする
+  Effekseer 本体等については上記のとおり各権利者のライセンスに従う必要があります。

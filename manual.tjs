@@ -4,7 +4,8 @@
  * Effekseer (https://effekseer.github.io/) で作成したエフェクトプロジェクト
  * (.efk / .efkefc) を、吉里吉里が用意した OpenGL ES コンテキスト上で再生する。
  *
- * クラス構成は M2Motion プラグイン (krkrmotion) に準じる。
+ * クラス構成は同ワークスペースの Live2D プラグイン (krkrlive2d) と同じ流儀
+ * (Device / 素材 / Player の 3 クラス構成)。
  *
  *   EffekseerDevice … GLコンテキストごとに 1 つ生成。全体の更新と描画を挟む。
  *   EffekseerEffect … 読み込み済みのエフェクト素材。複数プレイヤーで共有可能。
@@ -14,7 +15,7 @@
  * 座標系
  * ---------------------------------------------------------------------------
  * 配置に使う座標は「画面中央が原点」のピクセル座標。
- * M2Motion (krkrmotion) や Live2D プラグインと同じ流儀。
+ * Live2D プラグインと同じ流儀。
  *   ・画面中央が (0,0)、X は右、Y は下が正、単位はピクセル
  *   ・onBeginScene(width, height) で渡したサイズが画面全体に対応する
  *     (1280x720 なら左上が (-640,-360)、右下が (640,360))
@@ -54,7 +55,7 @@
  *   Effekseer はスプライトをバッチにためて EndRendering で一気に吐き出すため、
  *   onEndScene() を後回しにすると、描画対象のフレームバッファが外れた後に
  *   出力されてしまい何も表示されない。
- *   (Live2D / M2Motion は描画時点で確定するので後回しでも動くが、
+ *   (Live2D は描画時点で確定するので後回しでも動くが、
  *    Effekseer は同じ書き方だと動かない)
  *
  * play() 直後はまだ更新スナップショットが無いため描画されない。
@@ -78,6 +79,9 @@ class EffekseerDevice {
     /**
      * コンストラクタ
      * @param oglbase GLGetProcAddress を保持するオブジェクト (GetProcAddress提供元)
+     *   以下のいずれかを指定できる:
+     *     - krkrgles プラグインの GLESAdaptor
+     *     - 新しい吉里吉里Z の OGLDrawDevice (本体組み込みの OpenGL 描画デバイス)
      * 現在の OpenGL ES コンテキストに対して初期化される。
      * ※コンテキストが current な状態で生成すること
      */
@@ -426,9 +430,9 @@ class EffekseerPlayer {
     //
     //   画面上の位置 = renderMatrix * renderScale * (平行移動 * 回転 * 拡縮)
     //
-    // M2Motion の setRenderMatrix / setRenderScale と同じ役割分担で、
-    // レイアウト側(カメラワーク等)を renderMatrix、素材ごとの位置を
-    // setCoord などで指定する使い分けを想定している。
+    // 外側の setRenderMatrix / setRenderScale と内側の setCoord という
+    // 役割分担で、レイアウト側(カメラワーク等)を renderMatrix、素材ごとの
+    // 位置を setCoord などで指定する使い分けを想定している。
 
     /**
      * 描画行列 (外側のアフィン変換) を設定する

@@ -10,7 +10,7 @@ The plugin never creates a GL/EGL context of its own — it receives a `GLGetPro
 function pointer from a host object (e.g. `GLESAdaptor` of the sibling `../gles` plugin)
 and renders into whatever is current.
 
-The TJS class layout deliberately mirrors the M2Motion plugin (`../motion`):
+The TJS class layout deliberately mirrors the Live2D plugin (`../live2d`):
 `EffekseerDevice` (per GL context) / `EffekseerEffect` (shared resource) /
 `EffekseerPlayer` (one playing instance).
 
@@ -109,8 +109,8 @@ one of the three substitutions has broken.
   `play()`. That is why every placement setter in `EffekseerPlayer` calls `applyMatrix()`
   immediately rather than deferring to `render()`.
 - **`onEndScene()` must run before the host reads the framebuffer back.** Effekseer batches
-  sprites and flushes them in `EndRendering()`. Host integrations that follow the Live2D /
-  M2Motion pattern call `endScene` once per frame from a global "gles end" hook, which
+  sprites and flushes them in `EndRendering()`. Host integrations that follow the Live2D
+  pattern call `endScene` once per frame from a global "gles end" hook, which
   happens *after* the readback — the geometry then lands in whatever framebuffer is current
   and nothing appears, with no GL error and a healthy-looking draw-call count. Close the
   scene inside the capture callback instead. (`AffineSourceEffekseer.tjs` in the
@@ -119,7 +119,7 @@ one of the three substitutions has broken.
   the explicit `ResetDrawCallCount()`, not by `BeginRendering()`. A monotonically rising
   count is normal and says nothing about begin/end pairing.
 - **Coordinate mapping.** Placement is in **screen-centre-origin pixels** (X right, Y down),
-  matching the M2Motion and Live2D plugins — not kirikiri's top-left layer coordinates.
+  matching the Live2D plugin — not kirikiri's top-left layer coordinates.
   Centre-origin `(x, y)` ↔ Effekseer world `(x, -y)`, and the default camera sits at
   `(0, 0, d)` so no offset is needed in the model matrix. The 2×2 part of the placement
   affine is conjugated by `diag(1,-1)`, which preserves the determinant — the effect is not
