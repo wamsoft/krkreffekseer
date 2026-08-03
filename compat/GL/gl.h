@@ -18,6 +18,6 @@
 #ifndef KRKREFFEKSEER_COMPAT_GL_GL_H
 #define KRKREFFEKSEER_COMPAT_GL_GL_H
 
-#include <glad/gles2.h>
+#include <krkr_gles_compat.h>
 
 #endif /* KRKREFFEKSEER_COMPAT_GL_GL_H */
