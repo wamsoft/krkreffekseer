@@ -36,8 +36,6 @@ bool TVPEffekseerIsGladLoaded() { return sGladLoaded; }
 
 // ---------------------------------------------------------------------------
 
-#ifdef _WIN32
-
 //! glMapBuffer の代替。GLES3 には該当関数がなく、GL_OES_mapbuffer も無い環境が
 //! ありうる。Effekseer は解決失敗を致命エラー扱いにするが、実際には
 //! IsSupportedMapBuffer() の判定にしか使われず呼び出されないため、
@@ -46,10 +44,12 @@ static void *GLAD_API_PTR TVPStubMapBuffer(GLenum /*target*/, GLenum /*access*/)
   return nullptr;
 }
 
-PROC WINAPI TVPEffekseerGLGetProcAddress(LPCSTR name) {
+//! ホスト getProcAddress によるエントリポイント解決 (プラットフォーム共通)。
+//! 直接名 → OES/EXT/ANGLE 等の接尾辞つき名 → glMapBuffer スタブ の順で試す。
+static void *TVPResolveProc(const char *name) {
   if (!sHostLoader || !name) return nullptr;
 
-  if (void *p = sHostLoader(name)) return (PROC)p;
+  if (void *p = sHostLoader(name)) return p;
 
   // GLES では別名(拡張名)で提供されている関数を拾う。
   // 例) glMapBuffer -> glMapBufferOES, glGenQueries -> glGenQueriesEXT
@@ -60,14 +60,28 @@ PROC WINAPI TVPEffekseerGLGetProcAddress(LPCSTR name) {
     memcpy(buf, name, len);
     for (const char *suffix : kSuffixes) {
       strcpy(buf + len, suffix);
-      if (void *p = sHostLoader(buf)) return (PROC)p;
+      if (void *p = sHostLoader(buf)) return p;
     }
   }
 
   if (strcmp(name, "glMapBuffer") == 0) {
-    return (PROC)TVPStubMapBuffer;
+    return (void *)TVPStubMapBuffer;
   }
   return nullptr;
+}
+
+#ifdef _WIN32
+
+// Effekseer の GLExt は Windows では wglGetProcAddress を呼ぶ (compat フックで差替)。
+PROC WINAPI TVPEffekseerGLGetProcAddress(LPCSTR name) {
+  return (PROC)TVPResolveProc(name);
+}
+
+#else
+
+// GLES(非Windows) では eglGetProcAddress を呼ぶ (compat フックで差替)。
+extern "C" void *TVPEffekseerGLGetProcAddressGeneric(const char *name) {
+  return TVPResolveProc(name);
 }
 
 #endif  // _WIN32

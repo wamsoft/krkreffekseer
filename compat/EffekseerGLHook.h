@@ -1,15 +1,19 @@
 /*
- * wglGetProcAddress すり替えフック (krkreffekseer)
+ * getProcAddress すり替えフック (krkreffekseer)
  *
- * EffekseerRendererGL.GLExtension.cpp は Windows ビルドでは
- *     g_glXXX = (FP_glXXX)wglGetProcAddress("glXXX");
- * で拡張関数を解決する。吉里吉里側から渡されるのは ANGLE(EGL) の
- * getProcAddress なので、wglGetProcAddress をそのまま呼ぶと NULL が返り
- * GLExt::Initialize() が失敗する。
+ * EffekseerRendererGL.GLExtension.cpp は拡張関数を、
+ *     Windows        : wglGetProcAddress("glXXX")
+ *     GLES(非Windows): eglGetProcAddress("glXXX")
+ * で解決する。吉里吉里側から渡されるのはホスト(gles.dll / ANGLE / OGLDrawDevice)の
+ * getProcAddress なので、これらをそのまま呼ぶと解決できず GLExt::Initialize() が
+ * 失敗する (macOS では eglGetProcAddress の宣言自体が無くビルドも通らない)。
  *
- * 本ヘッダは efk_renderer_gl ターゲットへ /FI (強制インクルード) される。
- * windows.h を先に取り込んで wingdi.h 側の本来の宣言を確定させてから
- * マクロを定義するので、置き換わるのは「呼び出し側」だけになる。
+ * 本ヘッダは efk_renderer_gl ターゲットへ /FI (強制インクルード) される。呼び出し名を
+ * ホスト側 getProcAddress を叩く関数へマクロで差し替える。Windows では windows.h を
+ * 先に取り込んで wingdi.h 側の本来の宣言を確定させてからマクロを定義するので、
+ * 置き換わるのは「呼び出し側」だけになる。macOS/GLES では eglGetProcAddress は
+ * どのヘッダからも宣言されない (Android/Emscripten のみ <EGL/egl.h> を include)
+ * ため、マクロ差し替えが実宣言と衝突することはない。
  *
  * 実装は src/GLHook.cpp。
  */
@@ -43,6 +47,25 @@ PROC WINAPI TVPEffekseerGLGetProcAddress(LPCSTR name);
 #endif
 
 #define wglGetProcAddress TVPEffekseerGLGetProcAddress
+
+#else /* !_WIN32 : GLES(非Windows) は eglGetProcAddress を差し替える */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * ホスト(吉里吉里/ANGLE 等)の getProcAddress で GL エントリポイントを解決する。
+ * Windows 版 TVPEffekseerGLGetProcAddress と同じく、見つからない場合は
+ * OES / EXT / ANGLE 等の接尾辞つき名も試し、glMapBuffer にはスタブを返す。
+ */
+void *TVPEffekseerGLGetProcAddressGeneric(const char *name);
+
+#ifdef __cplusplus
+}
+#endif
+
+#define eglGetProcAddress TVPEffekseerGLGetProcAddressGeneric
 
 #endif /* _WIN32 */
 
