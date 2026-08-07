@@ -17,10 +17,15 @@ The TJS class layout deliberately mirrors the Live2D plugin (`../live2d`):
 ## Build
 
 ```sh
-git submodule update --init external/Effekseer
 cmake --preset x64-windows           # or x86-windows
 cmake --build build/x64-windows --config Release
 ```
+
+Effekseer is no longer a submodule — `cmake/EffekseerLib.cmake` pulls it in with
+**FetchContent** (pinned commit, `GIT_SUBMODULES ""` so none of its nested 3rdParty
+submodules are fetched) during configure, into `build/<preset>/_deps/effekseer-src`.
+To build against a local checkout instead, pass
+`-DFETCHCONTENT_SOURCE_DIR_EFFEKSEER=<path>` and no download happens.
 
 `Makefile` wraps the same (`make prebuild` / `make build` / `make clean`), auto-selecting
 the preset from the OS. `VCPKG_ROOT` must be set. There is **no unit test suite and no
@@ -62,10 +67,12 @@ hard-wired to desktop GL: it includes `<GL/gl.h>`, `#pragma comment(lib, "opengl
 and resolves every extension through `wglGetProcAddress`. None of that works against
 kirikiri's ANGLE-backed GLES 3 context.
 
-`cmake/EffekseerLib.cmake` builds the Effekseer runtime as three targets
-(`efk_core` / `efk_renderer_common` / `efk_renderer_gl`) from the submodule sources —
-**not** via the upstream `CMakeLists.txt`, which drags in Tool/Examples/DX/Vulkan/LLGI —
-and applies three substitutions. Nothing under `external/Effekseer/` is modified:
+`cmake/EffekseerLib.cmake` fetches Effekseer (FetchContent, `SOURCE_SUBDIR` pointed at a
+CMakeLists-free directory so the upstream project is *populated but never* `add_subdirectory`d)
+and builds the runtime as three targets (`efk_core` / `efk_renderer_common` / `efk_renderer_gl`)
+from its sources — **not** via the upstream `CMakeLists.txt`, which drags in
+Tool/Examples/DX/Vulkan/LLGI — and applies three substitutions. Nothing in the fetched
+Effekseer tree (`build/<preset>/_deps/effekseer-src/`) is modified:
 
 1. `compat/` goes first on the include path, so `<GLES3/gl3.h>` and `<GL/gl.h>` resolve to
    shims that pull in `glad/gles2.h`. Every GL call becomes a glad function pointer.

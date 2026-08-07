@@ -28,8 +28,10 @@ Plugins.link("../build/x86-windows/Release/krkreffekseer.dll");
 
 // --- サンプルエフェクト ----------------------------------------------------
 // Effekseer 本体リポジトリ同梱のサンプル。
+// Effekseer は FetchContent で取得されるため、configure 済みの
+// build/<preset>/_deps/effekseer-src 以下に展開される (上の x86 DLL に合わせる)。
 // テクスチャ等はエフェクトファイルからの相対パスで解決される。
-var EFFECT_FILE = "../external/Effekseer/Examples/Resources/Laser01.efkefc";
+var EFFECT_FILE = "../build/x86-windows/_deps/effekseer-src/Examples/Resources/Laser01.efkefc";
 
 // Effekseer のエフェクトは 3D ワールド単位で作られているため、
 // 吉里吉里のピクセル座標へ載せるには読み込み時に拡大しておく。

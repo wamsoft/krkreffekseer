@@ -178,17 +178,20 @@ Effekseer は「更新したスナップショット」を描画します。そ�
     `picojson`（`effect.json` 用）が自動導入されます
 - 兄弟ディレクトリとして `../tp_stub` と `../ncbind`
   （`tp_stub` の位置は `-DTPSTUB_DIR=...` で変更可）
-- Effekseer 本体（`external/Effekseer` サブモジュール）
+- Effekseer 本体（configure 時に **FetchContent** で自動取得。submodule ではありません）
 
 ```sh
-git submodule update --init external/Effekseer
-
 # 構成 (プリセットは CMakePresets.json 参照: x64-windows / x86-windows など)
+# ここで Effekseer 本体が build/<preset>/_deps/effekseer-src へ自動取得されます
 cmake --preset x64-windows
 
 # ビルド
 cmake --build build/x64-windows --config Release
 ```
+
+Effekseer は固定コミットで取得し、ネストした 3rdParty submodule（glslang / LLGI /
+imgui / libpng ...）は取得しません。ローカルのチェックアウトを使いたい場合は
+`-DFETCHCONTENT_SOURCE_DIR_EFFEKSEER=<path>` を渡せば再取得はスキップされます。
 
 `Makefile` 経由（`make` / `make prebuild` / `make build` / `make clean`）でも
 ビルドできます。プリセットは OS から自動判定されます。
@@ -268,7 +271,6 @@ CMakeLists.txt            プラグイン本体のビルド定義
 cmake/EffekseerLib.cmake  Effekseer ランタイム(コア/共通/GL)のビルド定義
 compat/                   GL ヘッダと wglGetProcAddress のすり替え
 glad/                     GLES ローダ (ホストの getProcAddress で解決)
-external/Effekseer/       Effekseer 本体 (git submodule)
 src/Effect.{h,cpp}        EffekseerDevice / EffekseerEffect / EffekseerPlayer
 src/EffectFile.{h,cpp}    吉里吉里ストレージ用 FileInterface (XP3 / .efkzip 対応)
 src/EffectZip.{h,cpp}     .efkzip (資材一式 ZIP) の読み出し
@@ -279,7 +281,8 @@ data/startup.tjs          そのまま実行できる動作確認サンプル
 
 ## ライセンス
 
-- **Effekseer** — MIT License。`external/Effekseer/LICENSE` を参照。
+- **Effekseer** — MIT License。取得先 <https://github.com/effekseer/Effekseer>
+  の `LICENSE`（FetchContent 取得後は `build/<preset>/_deps/effekseer-src/LICENSE`）を参照。
   ランタイムを静的リンクして配布する場合は同ライセンス表記が必要です。
 - **glad** — 生成コードは Public Domain / WTFPL / CC0、
   同梱の `KHR/khrplatform.h` は Khronos のライセンスに従います。

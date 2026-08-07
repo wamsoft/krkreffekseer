@@ -1,7 +1,8 @@
 # Effekseer ランタイムを吉里吉里プラグイン用にビルドする定義
 #
-# 上流 (external/Effekseer) の CMakeLists は Tool / Examples / DirectX / Vulkan /
-# LLGI / glslang まで巻き込むため使用しない。ここで必要な 3 ターゲットだけを組む。
+# Effekseer 本体は FetchContent で取得する (下記 FetchContent_Declare)。
+# 上流の CMakeLists は Tool / Examples / DirectX / Vulkan / LLGI / glslang まで
+# 巻き込むため使用しない。ここで必要な 3 ターゲットだけを組む。
 #
 #   efk_core           … Effekseer 本体 (グラフィクスAPI非依存)
 #   efk_renderer_common… 共通レンダラ (テクスチャ/モデルローダ含む)
@@ -20,14 +21,41 @@
 #
 #   詳細は README.md「GLES への差し替え」を参照。
 
-set(EFK_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/Effekseer/Dev/Cpp)
+# --------------------------------------------------------------------
+# Effekseer 本体の取得 (FetchContent)
+# --------------------------------------------------------------------
+# 以前は external/Effekseer の git submodule だったが、Effekseer は
+# 3rdParty (glslang / LLGI / imgui / libpng ...) を大量のネスト submodule で
+# 抱えており、`--init --recursive` すると使わない依存まで丸ごと取得してしまう。
+# ここでは本体リポジトリだけを固定コミットで取得し (GIT_SUBMODULES "" で
+# ネスト submodule は一切初期化しない)、必要な数ソースだけを下でビルドする。
+# 上流のビルドに必要な flatbuffers はリポジトリに直接同梱されている
+# (submodule ではない) ため、これで揃う。
+#
+# ローカルのチェックアウトを使いたい場合は configure 時に
+#   -DFETCHCONTENT_SOURCE_DIR_EFFEKSEER=<path>
+# を渡せば、そのツリーがそのまま使われ再取得は走らない。
+include(FetchContent)
+FetchContent_Declare(effekseer
+    GIT_REPOSITORY https://github.com/effekseer/Effekseer.git
+    GIT_TAG        b6035eb24fa76e38d1c5fd22038b91808b105b7b
+    GIT_SUBMODULES ""                          # ネスト submodule は取得しない
+    GIT_SHALLOW    FALSE                        # 特定コミット指定なので shallow 不可
+    # 上流ルートの CMakeLists.txt を add_subdirectory させないため、
+    # CMakeLists を持たないソースディレクトリを SOURCE_SUBDIR に指定する。
+    # これで MakeAvailable は「取得のみ」になる (Tool/DX/Vulkan/LLGI を巻き込まない)。
+    SOURCE_SUBDIR  Dev/Cpp/Effekseer/Effekseer
+)
+FetchContent_MakeAvailable(effekseer)
+
+set(EFK_DIR ${effekseer_SOURCE_DIR}/Dev/Cpp)
 set(EFK_COMPAT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/compat)
 
 if(NOT EXISTS ${EFK_DIR}/Effekseer/Effekseer.h)
     message(FATAL_ERROR
-        "Effekseer のソースが見つかりません: ${EFK_DIR}\n"
-        "  git submodule update --init --recursive external/Effekseer\n"
-        "を実行してください。")
+        "Effekseer のソースが取得できていません: ${EFK_DIR}\n"
+        "FetchContent の取得に失敗している可能性があります。build ディレクトリを"
+        "削除して再 configure するか、ネットワーク接続を確認してください。")
 endif()
 
 # --------------------------------------------------------------------

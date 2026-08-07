@@ -12,7 +12,7 @@ include(${TPSTUB_DIR}/krkrz.cmake)
 # GLES ローダ (ホストの getProcAddress でエントリポイントを解決する)
 add_subdirectory(glad)
 
-# Effekseer ランタイム (external/Effekseer をソースからビルド)
+# Effekseer ランタイム (FetchContent で取得したソースからビルド)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/EffekseerLib.cmake)
 
 # .efkzip (エフェクト一式を固めた ZIP) の読み出しに使用
