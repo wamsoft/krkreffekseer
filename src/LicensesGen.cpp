@@ -3,6 +3,10 @@
 
 #include "tp_stub.h"
 
+/* License API 非対応バージョンの tp_stub / 本体ヘッダと組み合わせた
+   ビルドでは登録をまるごとスキップして空関数になる (互換ガード)。 */
+#ifdef TVP_HAS_LICENSE_API
+
 /* Effekseer (1084 -> 645 bytes) */
 static const unsigned char lic_00[] = {
 	120,218,85,82,75,111,219,48,12,190,235,87,16,57,181,128,209,173,59,238,166,216,74,35,
@@ -62,3 +66,9 @@ void RegisterKrkrEffekseerLicenses()
 	TVPRegisterLicense(TJS_W("Effekseer"), TJS_W("plugin:krkreffekseer"), lic_00, 645, 1084);
 	TVPRegisterLicense(TJS_W("minizip-ng"), TJS_W("plugin:krkreffekseer"), lic_01, 462, 877);
 }
+
+#else /* !TVP_HAS_LICENSE_API */
+
+void RegisterKrkrEffekseerLicenses() {}
+
+#endif /* TVP_HAS_LICENSE_API */
