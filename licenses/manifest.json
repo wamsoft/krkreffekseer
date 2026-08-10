@@ -1,0 +1,6 @@
+{
+  "entries": [
+    { "name": "Effekseer", "group": "plugin:krkreffekseer", "file": "texts/effekseer.txt" },
+    { "name": "minizip-ng", "group": "plugin:krkreffekseer", "file": "texts/minizip-ng.txt" }
+  ]
+}

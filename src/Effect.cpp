@@ -1212,6 +1212,11 @@ tjs_int EffekseerPlayer::getInstanceCount() {
 
 #define ENUM(n) Variant(#n, (int)n)
 
+// 同梱コンポーネントのライセンスを本体収集機構へ登録
+// (LicensesGen.cpp = licenses/manifest.json から生成)
+extern void RegisterKrkrEffekseerLicenses();
+NCB_PRE_REGIST_CALLBACK(RegisterKrkrEffekseerLicenses);
+
 NCB_REGISTER_CLASS(EffekseerDevice) {
   ENUM(EffekseerProjectionOrthographic);
   ENUM(EffekseerProjectionPerspective);

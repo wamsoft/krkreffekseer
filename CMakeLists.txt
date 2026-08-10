@@ -28,6 +28,7 @@ krkrz_plugin(krkreffekseer
     SOURCES
         src/Effect.h
         src/Effect.cpp
+        src/LicensesGen.cpp
         src/EffectFile.h
         src/EffectFile.cpp
         src/EffectZip.h
