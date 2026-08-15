@@ -21,7 +21,12 @@ Device / 素材 / Player の 3 クラス構成です。
 OpenGL コンテキストオブジェクト）を渡します。これには以下のいずれかを指定できます。
 
 - **`krkrgles` プラグイン**の `GLESAdaptor`
-- **新しい吉里吉里Z の `OGLDrawDevice`**（本体組み込みの OpenGL 描画デバイス）
+- **`Window`**（本体組み込みの OpenGL 描画 = `OGLDrawDevice` を使う構成の場合）
+
+実装は渡されたオブジェクトの **`GLGetProcAddress` プロパティ**を引くだけなので、
+「そのプロパティを持っているオブジェクト」であれば何でも渡せます。
+**`OGLDrawDevice` 自身はこのプロパティを持っていません**（持っているのは `Window`）。
+threepp プラグインの `GLRenderer` に渡すものと同じ、と考えると分かりやすいです。
 
 `EffekseerDevice` は生成時にカレントだった GL コンテキストに対して初期化されます。
 `onBeginScene` / `onEndScene` / `render` も同じコンテキストで呼び出してください。
@@ -31,7 +36,7 @@ OpenGL コンテキストオブジェクト）を渡します。これには以�
 ```tjs
 Plugins.link("krkreffekseer.dll");
 
-// GLコンテキスト提供元 (krkrgles の GLESAdaptor / 吉里吉里Z の OGLDrawDevice) を渡す
+// GLコンテキスト提供元 (krkrgles の GLESAdaptor / OGLDrawDevice 構成なら Window) を渡す
 var dev = new EffekseerDevice(oglbase);
 
 var player = new EffekseerPlayer(dev);
