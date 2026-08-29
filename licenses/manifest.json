@@ -1,6 +1,6 @@
 {
   "entries": [
-    { "name": "Effekseer", "group": "plugin:krkreffekseer", "file": "texts/effekseer.txt" },
-    { "name": "minizip-ng", "group": "plugin:krkreffekseer", "file": "texts/minizip-ng.txt" }
+    { "name": "Effekseer",  "group": "plugin:krkreffekseer", "license": "MIT", "file": "texts/effekseer.txt" },
+    { "name": "minizip-ng", "group": "plugin:krkreffekseer", "license": "Zlib","file": "texts/minizip-ng.txt" }
   ]
 }
