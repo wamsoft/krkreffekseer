@@ -63,8 +63,12 @@ static const unsigned char lic_01[] = {
 
 void RegisterKrkrEffekseerLicenses()
 {
-	TVPRegisterLicense(TJS_W("Effekseer"), TJS_W("plugin:krkreffekseer"), lic_00, 645, 1084);
-	TVPRegisterLicense(TJS_W("minizip-ng"), TJS_W("plugin:krkreffekseer"), lic_01, 462, 877);
+	try {
+		TVPRegisterLicense(TJS_W("Effekseer"), TJS_W("plugin:krkreffekseer"), lic_00, 645, 1084);
+		TVPRegisterLicense(TJS_W("minizip-ng"), TJS_W("plugin:krkreffekseer"), lic_01, 462, 877);
+	} catch (...) {
+		/* 本体が License API を持たない (古い本体) ときは登録しない */
+	}
 }
 
 #else /* !TVP_HAS_LICENSE_API */
