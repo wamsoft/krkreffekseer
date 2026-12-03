@@ -14,8 +14,8 @@ add_subdirectory(glad)
 
 # GPU モード (本体の SDL_GPU 版 Canvas) 用の描画部。SDL3 を使う本体 (KRKRZ_VARIANT=SDL) の中で
 # ビルドするときは既定 ON で、GL 版の本体でも同じ DLL が動く (GPU モードのときだけ SDL_GPU で描く)。
-# macOS (Metal) はシェーダーの形式 (MSL) が未対応なので外す。
-if (DEFINED KRKRZ_VARIANT AND KRKRZ_VARIANT STREQUAL "SDL" AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN)
+# macOS (Metal) は描画部に同梱の MSL を使う。
+if (DEFINED KRKRZ_VARIANT AND KRKRZ_VARIANT STREQUAL "SDL" AND NOT ANDROID AND NOT EMSCRIPTEN)
     set(_KRKREFFEKSEER_GPU_DEFAULT ON)
 else ()
     set(_KRKREFFEKSEER_GPU_DEFAULT OFF)

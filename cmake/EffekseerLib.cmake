@@ -41,7 +41,7 @@
 include(FetchContent)
 FetchContent_Declare(effekseer
     GIT_REPOSITORY https://github.com/wtnbgo/Effekseer.git
-    GIT_TAG        1292ca28dcfaef94094ad13162ca07a8d1bde886   # sdlgpu
+    GIT_TAG        0b19cc0a9f67df3645db8fc32913c9611f3f0349   # sdlgpu
     GIT_SUBMODULES ""                          # ネスト submodule は取得しない
     GIT_SHALLOW    FALSE                        # 特定コミット指定なので shallow 不可
     # 上流ルートの CMakeLists.txt を add_subdirectory させないため、

@@ -17,4 +17,14 @@
 
 #include <krkr_gles_compat.h>
 
+/*
+ * Effekseer の GLExtension.cpp は __APPLE__ のとき、GL_ARB_map_buffer_range が定義されていなければ
+ * glMapBufferRange を呼ばずに nullptr を返す (macOS のデスクトップ GL 向けの分岐)。一方で
+ * GLES3 では IsSupportedBufferRange() が真になるので、頂点バッファの更新が nullptr へ書き込んで
+ * 落ちる。GLES 3.0 は glMapBufferRange を標準で持つ (glad で解決済み) ので、定義しておく。
+ */
+#ifndef GL_ARB_map_buffer_range
+#define GL_ARB_map_buffer_range 1
+#endif
+
 #endif /* KRKREFFEKSEER_COMPAT_OPENGLES_ES3_GL_H */

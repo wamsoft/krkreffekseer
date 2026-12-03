@@ -41,7 +41,7 @@ SDL_GPU で描きます。スクリプトは GL 版と同じで、`EffekseerDevi
 
 - 描画部は Effekseer に足した SDL_GPU 版のレンダラ (`EffekseerRendererSDLGPU`。SDL3 と Effekseer だけに
   依存する) です。SDL3 を使う本体 (KRKRZ_VARIANT=SDL) の中でビルドすると既定で組み込まれ
-  (`KRKREFFEKSEER_GPU`、macOS / Android / ブラウザ版は除く)、GL 版の本体でも同じ DLL が動きます
+  (`KRKREFFEKSEER_GPU`、Android / ブラウザ版は除く。macOS は Metal 用の MSL を描画部が持つ)、GL 版の本体でも同じ DLL が動きます
 - 深度バッファはプラグインが自分で持ち、`clearDepth` が真ならシーンの最初にクリアします
 - 本体の描画先は premultiplied α なので、`premultipliedAlpha` の設定によらず premultiplied で書き込みます
 - GPU 版に無いもの: カスタムマテリアル (`.efkmat`)、GPU パーティクル、`getGLError` / `getGLState` /
