@@ -31,6 +31,22 @@ threepp プラグインの `GLRenderer` に渡すものと同じ、と考える�
 `EffekseerDevice` は生成時にカレントだった GL コンテキストに対して初期化されます。
 `onBeginScene` / `onEndScene` / `render` も同じコンテキストで呼び出してください。
 
+### GPU モード (SDL_GPU)
+
+本体が GPU モード (`KRKRZ_CANVAS_GPU` のビルドで GPUDrawDevice を使う状態) のときは、GL を使わず
+SDL_GPU で描きます。スクリプトは GL 版と同じで、`EffekseerDevice` には本体の `GLCompositor` などを
+そのまま渡せます (GPU モードでは `GLGetProcAddress` は見ません)。`onBeginScene` で本体のコマンドバッファと
+今の Canvas の描画先 (`GLCompositor.capture` のコールバック中など) を借り、`onEndScene` で返します。
+`deviceInfo.backend` が `"sdlgpu"` / `"gl"` のどちらで描いているかを返します。
+
+- 描画部は Effekseer に足した SDL_GPU 版のレンダラ (`EffekseerRendererSDLGPU`。SDL3 と Effekseer だけに
+  依存する) です。SDL3 を使う本体 (KRKRZ_VARIANT=SDL) の中でビルドすると既定で組み込まれ
+  (`KRKREFFEKSEER_GPU`、macOS / Android / ブラウザ版は除く)、GL 版の本体でも同じ DLL が動きます
+- 深度バッファはプラグインが自分で持ち、`clearDepth` が真ならシーンの最初にクリアします
+- 本体の描画先は premultiplied α なので、`premultipliedAlpha` の設定によらず premultiplied で書き込みます
+- GPU 版に無いもの: カスタムマテリアル (`.efkmat`)、GPU パーティクル、`getGLError` / `getGLState` /
+  `probeFrameBuffer` (GPU モードでは 0 / void)、家庭用ゲーム機の専用形式のシェーダー
+
 ## 使い方（概略）
 
 ```tjs
@@ -189,7 +205,8 @@ Effekseer は「更新したスナップショット」を描画します。そ�
     `picojson`（`effect.json` 用）が自動導入されます
 - 兄弟ディレクトリとして `../tp_stub` と `../ncbind`
   （`tp_stub` の位置は `-DTPSTUB_DIR=...` で変更可）
-- Effekseer 本体（configure 時に **FetchContent** で自動取得。submodule ではありません）
+- Effekseer 本体（configure 時に **FetchContent** で自動取得。submodule ではありません。取得元は
+  本家に SDL_GPU 版の描画部を足した fork <https://github.com/wtnbgo/Effekseer> の `sdlgpu` ブランチ）
 
 ```sh
 # 構成 (プリセットは CMakePresets.json 参照: x64-windows / x86-windows など)
@@ -279,7 +296,7 @@ Effekseer の OpenGL レンダラは、Windows 向けビルドでは
 
 ```
 CMakeLists.txt            プラグイン本体のビルド定義
-cmake/EffekseerLib.cmake  Effekseer ランタイム(コア/共通/GL)のビルド定義
+cmake/EffekseerLib.cmake  Effekseer ランタイム(コア/共通/GL/SDL_GPU)のビルド定義
 compat/                   GL ヘッダと wglGetProcAddress のすり替え
 glad/                     GLES ローダ (ホストの getProcAddress で解決)
 src/Effect.{h,cpp}        EffekseerDevice / EffekseerEffect / EffekseerPlayer
@@ -292,7 +309,7 @@ data/startup.tjs          そのまま実行できる動作確認サンプル
 
 ## ライセンス
 
-- **Effekseer** — MIT License。取得先 <https://github.com/effekseer/Effekseer>
+- **Effekseer** — MIT License。本家 <https://github.com/effekseer/Effekseer> (取得元は fork)
   の `LICENSE`（FetchContent 取得後は `build/<preset>/_deps/effekseer-src/LICENSE`）を参照。
   ランタイムを静的リンクして配布する場合は同ライセンス表記が必要です。
 - **glad** — 生成コードは Public Domain / WTFPL / CC0、

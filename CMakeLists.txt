@@ -12,6 +12,16 @@ include(${TPSTUB_DIR}/krkrz.cmake)
 # GLES ローダ (ホストの getProcAddress でエントリポイントを解決する)
 add_subdirectory(glad)
 
+# GPU モード (本体の SDL_GPU 版 Canvas) 用の描画部。SDL3 を使う本体 (KRKRZ_VARIANT=SDL) の中で
+# ビルドするときは既定 ON で、GL 版の本体でも同じ DLL が動く (GPU モードのときだけ SDL_GPU で描く)。
+# macOS (Metal) はシェーダーの形式 (MSL) が未対応なので外す。
+if (DEFINED KRKRZ_VARIANT AND KRKRZ_VARIANT STREQUAL "SDL" AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN)
+    set(_KRKREFFEKSEER_GPU_DEFAULT ON)
+else ()
+    set(_KRKREFFEKSEER_GPU_DEFAULT OFF)
+endif ()
+option(KRKREFFEKSEER_GPU "Build the SDL_GPU renderer path" ${_KRKREFFEKSEER_GPU_DEFAULT})
+
 # Effekseer ランタイム (FetchContent で取得したソースからビルド)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/EffekseerLib.cmake)
 

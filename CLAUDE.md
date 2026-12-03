@@ -24,6 +24,8 @@ cmake --build build/x64-windows --config Release
 Effekseer is no longer a submodule — `cmake/EffekseerLib.cmake` pulls it in with
 **FetchContent** (pinned commit, `GIT_SUBMODULES ""` so none of its nested 3rdParty
 submodules are fetched) during configure, into `build/<preset>/_deps/effekseer-src`.
+The source is the `sdlgpu` branch of the fork `wtnbgo/Effekseer` (upstream + the SDL_GPU renderer,
+until it is contributed upstream).
 To build against a local checkout instead, pass
 `-DFETCHCONTENT_SOURCE_DIR_EFFEKSEER=<path>` and no download happens.
 
@@ -182,6 +184,18 @@ a `.efkzip` inside an XP3 archive opens fine. On load, `materialPath` is set to
 `"<zip storage name>/"`; Effekseer then requests resources with that prefix, and
 `KrkrFileInterface` recognises the prefix and serves them from the registered zip.
 The zip is only registered for the duration of `Effect::Create` / `ReloadResources`.
+
+### GPU mode (SDL_GPU)
+
+When the engine runs in GPU mode (`TVPGpuGetDevice()` non-null), `EffekseerDevice` skips glad and
+builds `EffekseerRendererSDLGPU` (a renderer added to the Effekseer fork — SDL3 + Effekseer only,
+meant to be upstreamable, so never put krkrz-specific code in it). `onBeginScene` borrows the
+engine's command buffer (`TVPGpuBeginExternal`) and current target (`TVPGpuGetCurrentTarget`),
+owns its own depth texture, and uses D3D-style projections (`PerspectiveFovRH` / `OrthographicRH`,
+z 0..1); `onEndScene` calls `EndRendering` then `TVPGpuEndExternal`. Output is always premultiplied.
+Built when `KRKREFFEKSEER_GPU` (default ON for KRKRZ_VARIANT=SDL except Apple/Android/wasm) and the
+fetched Effekseer tree has `Dev/Cpp/EffekseerRendererSDLGPU`; otherwise it is dropped with a warning.
+GL calls (`getGLError` etc.) must stay guarded by `mGpu` — glad is not loaded in GPU mode.
 
 ### File map
 

@@ -3,6 +3,9 @@
 
 #include <Effekseer.h>
 #include <EffekseerRendererGL.h>
+#ifdef KRKREFFEKSEER_GPU
+#include <EffekseerRendererSDLGPU.h>
+#endif
 
 #include <memory>
 #include <string>
@@ -122,7 +125,10 @@ class EffekseerDevice {
 
   // --- 内部用 -------------------------------------------------------
   const Effekseer::ManagerRef &GetManager() const { return mManager; }
-  const EffekseerRendererGL::RendererRef &GetRenderer() const { return mRenderer; }
+  const EffekseerRenderer::RendererRef &GetRenderer() const { return mRenderer; }
+
+  //! GPU モード (本体の SDL_GPU) で描いているか
+  bool IsGpu() const { return mGpu; }
   const Effekseer::FileInterfaceRef &GetFileInterface() const { return mFileInterface; }
 
   //! setCapacity 等で内部を作り直すたびに増える。
@@ -141,9 +147,20 @@ class EffekseerDevice {
   void destroy();
   void updateMatrices();
   void clearDepthBuffer();
+  bool beginGpuScene();
+  void endGpuScene();
 
   Effekseer::ManagerRef mManager;
-  EffekseerRendererGL::RendererRef mRenderer;
+  EffekseerRenderer::RendererRef mRenderer;       //< GL 版 / GPU 版の共通部分
+  EffekseerRendererGL::RendererRef mGLRenderer;   //< GL 版のときだけ
+  bool mGpu = false;                              //< GPU モード (SDL_GPU) で描く
+#ifdef KRKREFFEKSEER_GPU
+  EffekseerRendererSDLGPU::RendererRef mGpuRenderer;
+  void *mGpuDepth = nullptr;                      //< SDL_GPUTexture* (自前の深度バッファ)
+  tjs_uint32 mGpuDepthFormat = 0;                 //< SDL_GPUTextureFormat
+  tjs_uint32 mGpuDepthW = 0, mGpuDepthH = 0;
+  bool mGpuExternal = false;                      //< TVPGpuBeginExternal 中
+#endif
   Effekseer::Backend::GraphicsDeviceRef mGraphicsDevice;
   Effekseer::FileInterfaceRef mFileInterface;
 

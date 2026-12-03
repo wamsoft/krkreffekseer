@@ -168,6 +168,18 @@ EffekseerDevice::EffekseerDevice(tTJSVariant glbase)
   mCameraPos[0] = mCameraPos[1] = mCameraPos[2] = 0.0;
   mCameraTarget[0] = mCameraTarget[1] = mCameraTarget[2] = 0.0;
 
+#if defined(KRKREFFEKSEER_GPU) && defined(TVP_HAS_GPU_PLUGIN_API)
+  // GPU モード (本体の SDL_GPU) なら GL は使わない。glbase は GL 版と同じスクリプトで
+  // 動かすために受け取るだけ (GPU モードの GLCompositor は GLGetProcAddress が 0)
+  mGpu = TVPGpuGetDevice() != nullptr;
+#endif
+  if (mGpu) {
+    SetupLogger();
+    mFileInterface = Effekseer::MakeRefPtr<KrkrFileInterface>();
+    create();
+    return;
+  }
+
   // ホストが用意した GL コンテキストの getProcAddress を取得する
   tTJSVariantClosure clo = glbase.AsObjectClosureNoAddRef();
   tTJSVariant iface_v;
@@ -191,14 +203,28 @@ EffekseerDevice::~EffekseerDevice() {
 }
 
 void EffekseerDevice::create() {
-  mGraphicsDevice = EffekseerRendererGL::CreateGraphicsDevice(
-      EffekseerRendererGL::OpenGLDeviceType::OpenGLES3);
-  if (mGraphicsDevice == nullptr) {
-    TVPThrowExceptionMessage(TJS_W("Effekseer: failed to create graphics device"));
+  if (mGpu) {
+#ifdef KRKREFFEKSEER_GPU
+    SDL_GPUDevice *dev = static_cast<SDL_GPUDevice *>(TVPGpuGetDevice());
+    mGraphicsDevice = dev ? EffekseerRendererSDLGPU::CreateGraphicsDevice(dev) : nullptr;
+    if (mGraphicsDevice == nullptr) {
+      TVPThrowExceptionMessage(TJS_W("Effekseer: failed to create graphics device"));
+    }
+    // 本体の描画先は premultiplied α なので、premultipliedAlpha の設定によらず
+    // premultiplied で書き込む
+    mGpuRenderer = EffekseerRendererSDLGPU::Renderer::Create(mGraphicsDevice, mSquareMaxCount, true);
+    mRenderer = mGpuRenderer;
+#endif
+  } else {
+    mGraphicsDevice = EffekseerRendererGL::CreateGraphicsDevice(
+        EffekseerRendererGL::OpenGLDeviceType::OpenGLES3);
+    if (mGraphicsDevice == nullptr) {
+      TVPThrowExceptionMessage(TJS_W("Effekseer: failed to create graphics device"));
+    }
+    mGLRenderer = EffekseerRendererGL::Renderer::Create(
+        mGraphicsDevice, mSquareMaxCount, mPremultipliedAlpha);
+    mRenderer = mGLRenderer;
   }
-
-  mRenderer = EffekseerRendererGL::Renderer::Create(
-      mGraphicsDevice, mSquareMaxCount, mPremultipliedAlpha);
   if (mRenderer == nullptr) {
     mGraphicsDevice.Reset();
     TVPThrowExceptionMessage(TJS_W("Effekseer: failed to create renderer"));
@@ -221,6 +247,7 @@ void EffekseerDevice::create() {
   // 資材の読み込みはすべて吉里吉里のストレージ経由にする
   mManager->SetTextureLoader(mRenderer->CreateTextureLoader(mFileInterface));
   mManager->SetModelLoader(mRenderer->CreateModelLoader(mFileInterface));
+  // GPU 版はカスタムマテリアル (.efkmat) 未対応 (ローダが nullptr)
   mManager->SetMaterialLoader(mRenderer->CreateMaterialLoader(mFileInterface));
   mManager->SetCurveLoader(Effekseer::MakeRefPtr<Effekseer::CurveLoader>(mFileInterface));
 
@@ -232,7 +259,18 @@ void EffekseerDevice::destroy() {
     mManager->StopAllEffects();
     mManager.Reset();
   }
+  if (mRendering) onEndScene();
   mRenderer.Reset();
+  mGLRenderer.Reset();
+#ifdef KRKREFFEKSEER_GPU
+  mGpuRenderer.Reset();
+  if (mGpuDepth) {
+    SDL_GPUDevice *dev = static_cast<SDL_GPUDevice *>(TVPGpuGetDevice());
+    if (dev) SDL_ReleaseGPUTexture(dev, static_cast<SDL_GPUTexture *>(mGpuDepth));
+    mGpuDepth = nullptr;
+    mGpuDepthW = mGpuDepthH = 0;
+  }
+#endif
   mGraphicsDevice.Reset();
   mUpdating = false;
   mRendering = false;
@@ -268,7 +306,7 @@ void EffekseerDevice::setVerbose(bool state) {
 
 bool EffekseerDevice::getVerbose() const { return gVerbose; }
 
-tjs_int EffekseerDevice::getGLError() { return (tjs_int)glGetError(); }
+tjs_int EffekseerDevice::getGLError() { return mGpu ? 0 : (tjs_int)glGetError(); }
 
 /**
  * 現在の GL ステートを辞書で返す。
@@ -276,6 +314,7 @@ tjs_int EffekseerDevice::getGLError() { return (tjs_int)glGetError(); }
  * 描画対象のフレームバッファ・ビューポート・シザー・深度/ブレンド状態を見る。
  */
 tTJSVariant EffekseerDevice::getGLState() {
+  if (mGpu) return tTJSVariant();
   iTJSDispatch2 *obj = CreateDict();
   if (!obj) return tTJSVariant();
 
@@ -316,6 +355,7 @@ tTJSVariant EffekseerDevice::getGLState() {
  * ホスト側の読み戻し前の時点で描けているかどうかを切り分けるために使う。
  */
 tTJSVariant EffekseerDevice::probeFrameBuffer() {
+  if (mGpu) return tTJSVariant();
   iTJSDispatch2 *obj = CreateDict();
   if (!obj) return tTJSVariant();
 
@@ -415,11 +455,14 @@ void EffekseerDevice::updateMatrices() {
   Effekseer::Matrix44 camera;
   camera.LookAtRH(eye, at, Effekseer::Vector3D(0.0f, 1.0f, 0.0f));
 
+  // GPU 版 (SDL_GPU) は D3D 流のクリップ空間 (z: 0..1)
   Effekseer::Matrix44 proj;
   if (mProjectionMode == EffekseerProjectionPerspective) {
-    proj.PerspectiveFovRH_OpenGL(fovRad, w / h, (float)mZNear, (float)mZFar);
+    if (mGpu) proj.PerspectiveFovRH(fovRad, w / h, (float)mZNear, (float)mZFar);
+    else proj.PerspectiveFovRH_OpenGL(fovRad, w / h, (float)mZNear, (float)mZFar);
   } else {
-    MakeOrthographicRH_OpenGL(proj, w, h, (float)mZNear, (float)mZFar);
+    if (mGpu) proj.OrthographicRH(w, h, (float)mZNear, (float)mZFar);
+    else MakeOrthographicRH_OpenGL(proj, w, h, (float)mZNear, (float)mZFar);
   }
 
   mRenderer->SetCameraMatrix(camera);
@@ -431,10 +474,92 @@ void EffekseerDevice::onBeginScene(tjs_int surfaceWidth, tjs_int surfaceHeight) 
   mSurfaceHeight = surfaceHeight;
   updateMatrices();
   if (mRenderer != nullptr && !mRendering) {
-    if (mClearDepth) clearDepthBuffer();
+    if (mGpu) {
+      if (!beginGpuScene()) return;
+    } else if (mClearDepth) {
+      clearDepthBuffer();
+    }
     mRenderer->BeginRendering();
     mRendering = true;
   }
+}
+
+/**
+ * GPU 版のシーン開始。本体のコマンドバッファを借り、今の Canvas の描画先
+ * (GLCompositor.capture のコールバック中など) へ描く用意をする。
+ * 深度バッファは自前で持ち、clearDepth が真ならシーンの最初にクリアする。
+ */
+bool EffekseerDevice::beginGpuScene() {
+#ifdef KRKREFFEKSEER_GPU
+  SDL_GPUDevice *dev = static_cast<SDL_GPUDevice *>(TVPGpuGetDevice());
+  if (!dev || mGpuRenderer == nullptr) return false;
+
+  tTVPGpuTextureInfo info = {};
+  info.size = sizeof(info);
+  if (!TVPGpuGetCurrentTarget(&info) || !info.texture ||
+      !(info.flags & TVP_GPU_TEXTURE_RENDER_TARGET)) {
+    if (gVerbose) TVPAddLog(TJS_W("Effekseer: no GPU render target (call inside a capture callback)"));
+    return false;
+  }
+
+  // 深度バッファ (描画先の実体と同じ大きさ)
+  if (mGpuDepthFormat == 0) {
+    mGpuDepthFormat = SDL_GPUTextureSupportsFormat(dev, SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
+                                                   SDL_GPU_TEXTURETYPE_2D,
+                                                   SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)
+                          ? SDL_GPU_TEXTUREFORMAT_D32_FLOAT
+                          : SDL_GPU_TEXTUREFORMAT_D24_UNORM;
+  }
+  if (!mGpuDepth || mGpuDepthW != info.memoryWidth || mGpuDepthH != info.memoryHeight) {
+    if (mGpuDepth) SDL_ReleaseGPUTexture(dev, static_cast<SDL_GPUTexture *>(mGpuDepth));
+    SDL_GPUTextureCreateInfo ci = {};
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = (SDL_GPUTextureFormat)mGpuDepthFormat;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    ci.width = info.memoryWidth;
+    ci.height = info.memoryHeight;
+    ci.layer_count_or_depth = 1;
+    ci.num_levels = 1;
+    ci.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    mGpuDepth = SDL_CreateGPUTexture(dev, &ci);
+    mGpuDepthW = info.memoryWidth;
+    mGpuDepthH = info.memoryHeight;
+    if (!mGpuDepth) {
+      mGpuDepthW = mGpuDepthH = 0;
+      TVPAddLog(ttstr(TJS_W("Effekseer: cannot create depth texture: ")) + ttstr(SDL_GetError()));
+      return false;
+    }
+  }
+
+  SDL_GPUCommandBuffer *cmd = static_cast<SDL_GPUCommandBuffer *>(TVPGpuBeginExternal());
+  if (!cmd) return false;
+  mGpuExternal = true;
+
+  EffekseerRendererSDLGPU::RenderTarget target;
+  target.Color = static_cast<SDL_GPUTexture *>(info.texture);
+  target.ColorFormat = (SDL_GPUTextureFormat)info.format;
+  target.Width = info.width;
+  target.Height = info.height;
+  target.Depth = static_cast<SDL_GPUTexture *>(mGpuDepth);
+  target.DepthFormat = (SDL_GPUTextureFormat)mGpuDepthFormat;
+  target.ClearDepth = mClearDepth;
+  target.ClearDepthValue = 1.0f;
+  mGpuRenderer->SetCommandBuffer(cmd);
+  mGpuRenderer->SetRenderTarget(target);
+  return true;
+#else
+  return false;
+#endif
+}
+
+void EffekseerDevice::endGpuScene() {
+#ifdef KRKREFFEKSEER_GPU
+  if (mGpuRenderer != nullptr) mGpuRenderer->SetCommandBuffer(nullptr);
+  if (mGpuExternal) {
+    TVPGpuEndExternal();
+    mGpuExternal = false;
+  }
+#endif
 }
 
 /**
@@ -466,6 +591,7 @@ void EffekseerDevice::onEndScene() {
   if (mRenderer != nullptr && mRendering) {
     mRenderer->EndRendering();
   }
+  if (mGpu) endGpuScene();
   mRendering = false;
 }
 
@@ -523,9 +649,10 @@ tTJSVariant EffekseerDevice::getDeviceInfo() {
   DictSet(obj, TJS_W("zNear"), tTJSVariant(mZNear));
   DictSet(obj, TJS_W("zFar"), tTJSVariant(mZFar));
   DictSet(obj, TJS_W("frameRate"), tTJSVariant(mFrameRate));
-  if (mRenderer != nullptr) {
+  DictSet(obj, TJS_W("backend"), tTJSVariant(ttstr(mGpu ? TJS_W("sdlgpu") : TJS_W("gl"))));
+  if (mGLRenderer != nullptr) {
     DictSet(obj, TJS_W("vertexArrayObject"),
-            tTJSVariant((tjs_int)(mRenderer->IsVertexArrayObjectSupported() ? 1 : 0)));
+            tTJSVariant((tjs_int)(mGLRenderer->IsVertexArrayObjectSupported() ? 1 : 0)));
   }
   return DictResult(obj);
 }

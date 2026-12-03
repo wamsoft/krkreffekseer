@@ -32,13 +32,16 @@
 # 上流のビルドに必要な flatbuffers はリポジトリに直接同梱されている
 # (submodule ではない) ため、これで揃う。
 #
+# 取得元は本家に SDL_GPU 版の描画部 (Dev/Cpp/EffekseerRendererSDLGPU) を足した fork の sdlgpu ブランチ
+# (本家へ出すまでの間。本家のコミットを土台にしているので GL 版の描画部は本家と同じ)。
+#
 # ローカルのチェックアウトを使いたい場合は configure 時に
 #   -DFETCHCONTENT_SOURCE_DIR_EFFEKSEER=<path>
 # を渡せば、そのツリーがそのまま使われ再取得は走らない。
 include(FetchContent)
 FetchContent_Declare(effekseer
-    GIT_REPOSITORY https://github.com/effekseer/Effekseer.git
-    GIT_TAG        b6035eb24fa76e38d1c5fd22038b91808b105b7b
+    GIT_REPOSITORY https://github.com/wtnbgo/Effekseer.git
+    GIT_TAG        1292ca28dcfaef94094ad13162ca07a8d1bde886   # sdlgpu
     GIT_SUBMODULES ""                          # ネスト submodule は取得しない
     GIT_SHALLOW    FALSE                        # 特定コミット指定なので shallow 不可
     # 上流ルートの CMakeLists.txt を add_subdirectory させないため、
@@ -119,7 +122,30 @@ if(MSVC)
 endif()
 
 # --------------------------------------------------------------------
+# efk_renderer_sdlgpu : SDL_GPU (SDL3) レンダラ (GPU モード用)
+# --------------------------------------------------------------------
+# 上流にはまだ無いレンダラで、取得元のツリーに
+# Dev/Cpp/EffekseerRendererSDLGPU がある場合だけ組む。SDL3 と Effekseer だけに依存する。
+# 本体と同じ SDL3 (SDL3::SDL3) をリンクする。
+if(KRKREFFEKSEER_GPU AND NOT EXISTS ${EFK_DIR}/EffekseerRendererSDLGPU/EffekseerRendererSDLGPU.h)
+    message(WARNING
+        "取得した Effekseer に SDL_GPU レンダラが無いので GPU 版を外します: "
+        "${EFK_DIR}/EffekseerRendererSDLGPU")
+    set(KRKREFFEKSEER_GPU OFF)
+endif()
+if(KRKREFFEKSEER_GPU)
+    file(GLOB EFK_SDLGPU_SOURCES ${EFK_DIR}/EffekseerRendererSDLGPU/EffekseerRendererSDLGPU/*.cpp)
+    add_library(efk_renderer_sdlgpu STATIC ${EFK_SDLGPU_SOURCES})
+    target_include_directories(efk_renderer_sdlgpu PUBLIC ${EFK_DIR}/EffekseerRendererSDLGPU)
+    target_link_libraries(efk_renderer_sdlgpu PUBLIC efk_renderer_common SDL3::SDL3)
+endif()
+
+# --------------------------------------------------------------------
 # まとめ用インターフェース
 # --------------------------------------------------------------------
 add_library(effekseer_runtime INTERFACE)
 target_link_libraries(effekseer_runtime INTERFACE efk_renderer_gl)
+if(KRKREFFEKSEER_GPU)
+    target_link_libraries(effekseer_runtime INTERFACE efk_renderer_sdlgpu)
+    target_compile_definitions(effekseer_runtime INTERFACE KRKREFFEKSEER_GPU)
+endif()
