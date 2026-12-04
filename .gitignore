@@ -12,3 +12,6 @@ data/*.png
 
 # 動作確認用のエフェクト素材 (配布対象外)
 data/*.efkzip
+
+# fetch_samples.py が取得するサンプル素材 (追跡しない)
+data/samples/

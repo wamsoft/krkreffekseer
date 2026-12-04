@@ -241,9 +241,11 @@ imgui / libpng ...）は取得しません。ローカルのチェックアウ�
 
 ## 動作確認
 
-`data/startup.tjs` がそのまま動くサンプルになっています。`data/` を指定して本体を起動します。
+`data/startup.tjs` がそのまま動くサンプルになっています。表示するエフェクトを取得してから、
+`data/` を指定して本体を起動します。
 
 ```sh
+python data/fetch_samples.py   # data/samples/ へ Laser01 の素材を取得 (約 28KB)
 krkrz64 data
 ```
 
@@ -251,9 +253,13 @@ krkrz64 data
   krkrz_dev のビルドでは exe の隣の `plugin64/` に出るので、そのまま読めます
 - 描画先は本体内蔵の `GLCompositor` を使います。GL 版の本体でも GPU モードの本体でも同じスクリプトで動き、
   Windows / Linux / macOS で共通です。`GLCompositor` の無い古い本体では `krkrgles.dll` の `GLESAdaptor` を使います
-- エフェクトは Effekseer 同梱の `Laser01.efkefc` を、configure 済みのビルドツリー
-  (`build/<プリセット>/_deps/effekseer-src`。プラグイン単体のビルドと krkrz_dev のビルドの両方) から探します。
-  別のファイルは `-efkfile=パス` で指定します
+- エフェクトは Effekseer 同梱のサンプル `Laser01.efkefc` (とテクスチャ 3 枚) です。素材はリポジトリに入れず、
+  `data/fetch_samples.py` (Python 3 の標準ライブラリのみ) が Effekseer の公式リポジトリ
+  (<https://github.com/effekseer/Effekseer> の `Examples/Resources/`) から固定コミットで `data/samples/`
+  (追跡しない) へ取ってきます。大きさと sha256 を照合します。素材のライセンスは Effekseer と同じ
+  MIT License (Copyright (c) 2011 Effekseer Project) です
+- `data/samples/` に無ければ、configure 済みのビルドツリー (`build/<プリセット>/_deps/effekseer-src`。
+  プラグイン単体のビルドと krkrz_dev のビルドの両方) からも探します。別のファイルは `-efkfile=パス` で指定します
 - SJIS 既定の古い本体では `-readencoding=UTF-8` を付けます (スクリプトは UTF-8)
 
 矢印キーで移動、Z/X で拡縮、A/S で回転、Space で再生し直し、P で投影切り替え。
@@ -309,6 +315,7 @@ src/EffectZip.{h,cpp}     .efkzip (資材一式 ZIP) の読み出し
 src/GLHook.{h,cpp}        glad ロードと getProcAddress フック
 manual.tjs                API リファレンス
 data/startup.tjs          そのまま実行できる動作確認サンプル
+data/fetch_samples.py     動作確認サンプルが表示するエフェクト素材を data/samples/ へ取得
 ```
 
 ## ライセンス

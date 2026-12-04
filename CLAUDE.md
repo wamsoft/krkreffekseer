@@ -45,6 +45,7 @@ Check with `dumpbin /headers <dll> | findstr machine`.
 `data/startup.tjs` renders a sample effect and can screenshot itself:
 
 ```sh
+python data/fetch_samples.py    # Laser01 + 3 textures (~28KB) into data/samples/ (untracked)
 krkrz64 data -shot=verify
 ```
 
@@ -53,8 +54,12 @@ shows `backend=gl` / `backend=sdlgpu`. The render host is the engine's built-in 
 (works on GL and GPU-mode engines, Windows / Linux / macOS); only engines without it fall back to
 `krkrgles.dll`'s `GLESAdaptor` (`createGLHost()`, also used by `motiontest.tjs`). The plugin DLL is
 found through the engine's normal search (data → exe folder → `plugin64/`). The effect
-(`Laser01.efkefc`) is looked up in the FetchContent tree `build/<preset>/_deps/effekseer-src` of
-both a standalone plugin build (`../build`) and the krkrz_dev umbrella build (`../../../../build`);
+(`Laser01.efkefc`) comes from `data/fetch_samples.py`, which downloads it from upstream
+effekseer/Effekseer `Examples/Resources/` at a pinned commit (MIT) and checks size + sha256; the
+textures are Git LFS objects, so they come from `media.githubusercontent.com`, not `raw`. If
+`samples/` is empty, `startup.tjs` falls back to the FetchContent tree
+`build/<preset>/_deps/effekseer-src` of both a standalone plugin build (`../build`) and the krkrz_dev
+umbrella build (`../../../../build`) — not visible on hosts that build inside a Docker volume;
 override with `-efkfile=`. Old SJIS-default engines need `-readencoding=UTF-8`.
 
 Sibling directories required (not vendored): `../tp_stub` (provides `krkrz.cmake` and the

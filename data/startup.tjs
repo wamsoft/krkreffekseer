@@ -10,8 +10,11 @@
  *     GLCompositor の無い古い本体では krkrgles.dll の GLESAdaptor を使う
  *   - 古い本体で SJIS 既定のものは -readencoding=UTF-8 を付ける (このスクリプトは UTF-8)
  *
- *   -efkfile=パス … 読むエフェクトファイル。省略時は Effekseer 同梱サンプル Laser01.efkefc を
- *                   ビルドツリー (FetchContent の展開先) から探す (下の EFFECT_CANDIDATES)
+ *   - 表示するエフェクト (Effekseer 同梱サンプルの Laser01) は先に取得しておく:
+ *       python fetch_samples.py      (data/samples/ へ約 28KB)
+ *
+ *   -efkfile=パス … 読むエフェクトファイル。省略時は samples/Laser01.efkefc、無ければ
+ *                   ビルドツリー (FetchContent の展開先) の同じファイルを探す (下の EFFECT_CANDIDATES)
  *   -shot=out … 60 フレーム進めた結果を PNG 保存して終了する (自動確認用)
  *               吉里吉里は起動オプションの値から拡張子を落とすので拡張子は付けない
  *   -effect=名前 … data/<名前>.efkzip を読んで motiontest.tjs へ渡す
@@ -43,13 +46,13 @@ function createGLHost(window)
 }
 
 // --- サンプルエフェクト ----------------------------------------------------
-// Effekseer 本体リポジトリ同梱のサンプル。
-// Effekseer は FetchContent で取得されるため、configure 済みの
-// build/<preset>/_deps/effekseer-src 以下に展開される。プラグイン単体のビルド (../build) と
+// Effekseer 本体リポジトリ同梱のサンプル。fetch_samples.py が samples/ へ取ってくる。
+// 取っていなければ、configure 済みのビルドツリー (FetchContent の展開先
+// build/<preset>/_deps/effekseer-src) からも探す。プラグイン単体のビルド (../build) と
 // umbrella (krkrz_dev) のビルド (../../../../build) の両方を、主なプリセット名で探す。
 // テクスチャ等はエフェクトファイルからの相対パスで解決される。
 var EFFECT_SAMPLE = "_deps/effekseer-src/Examples/Resources/Laser01.efkefc";
-var EFFECT_CANDIDATES = [];
+var EFFECT_CANDIDATES = [ "samples/Laser01.efkefc" ];
 {
     var presets = [ "x64-windows", "x64-windows-gpu", "x64-windows-win", "x86-windows",
                     "arm64-windows", "x64-linux", "x64-linux-gpu", "arm64-linux",
@@ -68,7 +71,7 @@ function findEffectFile()
         if (Storages.isExistentStorage(EFFECT_CANDIDATES[i]))
             return EFFECT_CANDIDATES[i];
     }
-    throw new Exception("Laser01.efkefc が見つかりません。プラグインを configure してから起動するか、"
+    throw new Exception("Laser01.efkefc が見つかりません。data/ で python fetch_samples.py を実行して取得するか、"
                         + "-efkfile= で読むエフェクトファイルを指定してください");
 }
 
