@@ -42,17 +42,20 @@ Check with `dumpbin /headers <dll> | findstr machine`.
 
 ## Verifying
 
-`data/startup.tjs` renders a sample effect through `krkrgles.dll` and can screenshot itself:
+`data/startup.tjs` renders a sample effect and can screenshot itself:
 
 ```sh
-krkrZ.exe -readencoding=UTF-8 -shot=verify.png -forcelog
+krkrz64 data -shot=verify
 ```
 
-It writes `data/verify.png` (effect composited over a reference grid) and exits;
-the engine log lands in `savedata/krkr.console.log`. Requires, in the project root:
-32-bit `krkrZ.exe`, ANGLE's `libEGL.dll` / `libGLESv2.dll`, and an x86 build of both
-`../gles` (`krkrgles.dll`) and this plugin. `-readencoding=UTF-8` is mandatory — the
-script is UTF-8 and kirikiri defaults to Shift_JIS.
+It writes `data/verify.png` (effect composited over a reference grid) and exits; the log
+shows `backend=gl` / `backend=sdlgpu`. The render host is the engine's built-in `GLCompositor`
+(works on GL and GPU-mode engines, Windows / Linux / macOS); only engines without it fall back to
+`krkrgles.dll`'s `GLESAdaptor` (`createGLHost()`, also used by `motiontest.tjs`). The plugin DLL is
+found through the engine's normal search (data → exe folder → `plugin64/`). The effect
+(`Laser01.efkefc`) is looked up in the FetchContent tree `build/<preset>/_deps/effekseer-src` of
+both a standalone plugin build (`../build`) and the krkrz_dev umbrella build (`../../../../build`);
+override with `-efkfile=`. Old SJIS-default engines need `-readencoding=UTF-8`.
 
 Sibling directories required (not vendored): `../tp_stub` (provides `krkrz.cmake` and the
 `krkrz_plugin()` macro; override with `-DTPSTUB_DIR=`) and `../ncbind`.

@@ -2,11 +2,16 @@
  * krkreffekseer 動作確認用サンプル
  *
  * 使い方:
- *   1. プロジェクトルートに krkrZ.exe (x86) と ANGLE の libEGL.dll / libGLESv2.dll を置く
- *   2. krkrgles.dll と krkreffekseer.dll を x86 でビルドしておく
- *   3. krkrZ.exe -readencoding=UTF-8 で起動する
- *      (このスクリプトは UTF-8 なので -readencoding の指定が必要)
+ *   krkreffekseer.dll をビルドし、このフォルダ (data/) を指定して本体を起動する。
+ *     krkrz64.exe data
+ *   - プラグインは本体の通常の探索 (data/ → exe のフォルダ → plugin64/ や plugin/) で見つける
+ *   - GL の用意は本体内蔵の GLCompositor を使う。GL 版でも GPU モード (SDL_GPU) の本体でも
+ *     同じスクリプトで動く (GPU モードでは deviceInfo.backend が "sdlgpu" になる)。
+ *     GLCompositor の無い古い本体では krkrgles.dll の GLESAdaptor を使う
+ *   - 古い本体で SJIS 既定のものは -readencoding=UTF-8 を付ける (このスクリプトは UTF-8)
  *
+ *   -efkfile=パス … 読むエフェクトファイル。省略時は Effekseer 同梱サンプル Laser01.efkefc を
+ *                   ビルドツリー (FetchContent の展開先) から探す (下の EFFECT_CANDIDATES)
  *   -shot=out … 60 フレーム進めた結果を PNG 保存して終了する (自動確認用)
  *               吉里吉里は起動オプションの値から拡張子を落とすので拡張子は付けない
  *   -effect=名前 … data/<名前>.efkzip を読んで motiontest.tjs へ渡す
@@ -22,16 +27,50 @@
  */
 
 // --- プラグイン ------------------------------------------------------------
-// OpenGL ES コンテキストの提供元 (旧 gles.dll)
-Plugins.link("../../gles/build/x86-windows/Release/krkrgles.dll");
-Plugins.link("../build/x86-windows/Release/krkreffekseer.dll");
+Plugins.link("krkreffekseer.dll");
+
+// GL (または GPU モードの描画先) の提供元を作る。
+// 本体内蔵の GLCompositor を使い、無い古い本体では krkrgles の GLESAdaptor を使う。
+// どちらも setScreenSize / makeCurrent / capture(layer, callback, param, color) を持ち、
+// capture のコールバックは function(w, h, param) で呼ばれる
+function createGLHost(window)
+{
+    if (typeof global.GLCompositor != "undefined")
+        return new GLCompositor(window);
+    if (typeof global.GLESAdaptor == "undefined")
+        Plugins.link("krkrgles.dll");
+    return new GLESAdaptor(window);
+}
 
 // --- サンプルエフェクト ----------------------------------------------------
 // Effekseer 本体リポジトリ同梱のサンプル。
 // Effekseer は FetchContent で取得されるため、configure 済みの
-// build/<preset>/_deps/effekseer-src 以下に展開される (上の x86 DLL に合わせる)。
+// build/<preset>/_deps/effekseer-src 以下に展開される。プラグイン単体のビルド (../build) と
+// umbrella (krkrz_dev) のビルド (../../../../build) の両方を、主なプリセット名で探す。
 // テクスチャ等はエフェクトファイルからの相対パスで解決される。
-var EFFECT_FILE = "../build/x86-windows/_deps/effekseer-src/Examples/Resources/Laser01.efkefc";
+var EFFECT_SAMPLE = "_deps/effekseer-src/Examples/Resources/Laser01.efkefc";
+var EFFECT_CANDIDATES = [];
+{
+    var presets = [ "x64-windows", "x64-windows-gpu", "x64-windows-win", "x86-windows",
+                    "arm64-windows", "x64-linux", "x64-linux-gpu", "arm64-linux",
+                    "arm64-osx", "x64-osx" ];
+    var roots = [ "../build/", "../../../../build/" ];
+    for (var r = 0; r < roots.count; r++)
+        for (var i = 0; i < presets.count; i++)
+            EFFECT_CANDIDATES.add(roots[r] + presets[i] + "/" + EFFECT_SAMPLE);
+}
+
+function findEffectFile()
+{
+    var arg = System.getArgument("-efkfile");
+    if (arg !== void) return arg;
+    for (var i = 0; i < EFFECT_CANDIDATES.count; i++) {
+        if (Storages.isExistentStorage(EFFECT_CANDIDATES[i]))
+            return EFFECT_CANDIDATES[i];
+    }
+    throw new Exception("Laser01.efkefc が見つかりません。プラグインを configure してから起動するか、"
+                        + "-efkfile= で読むエフェクトファイルを指定してください");
+}
 
 // Effekseer のエフェクトは 3D ワールド単位で作られているため、
 // 吉里吉里のピクセル座標へ載せるには読み込み時に拡大しておく。
@@ -42,7 +81,7 @@ var SCREEN_H = 720;
 
 class EffekseerSample extends Window
 {
-    var adaptor;    // GLESAdaptor    (OpenGL ES コンテキスト提供元)
+    var adaptor;    // GLCompositor (古い本体では GLESAdaptor)。GL / GPU の描画先の提供元
     var device;     // EffekseerDevice
     var player;     // EffekseerPlayer
     var back;       // 背景レイヤ (位置確認用のグリッド)
@@ -69,7 +108,7 @@ class EffekseerSample extends Window
         add(back);
 
         // エフェクトの描画結果を受けるレイヤ。
-        // krkrgles の読み戻しはα値を保持しないため加算合成で重ねる。
+        // 読み戻しのα値に頼らず加算合成で重ねる。
         // (エフェクトは加算系の絵作りが多いので実用上もこれが自然)
         dest = new Layer(this, back);
         dest.setImageSize(SCREEN_W, SCREEN_H);
@@ -79,10 +118,10 @@ class EffekseerSample extends Window
         dest.visible = true;
         add(dest);
 
-        // --- GLES コンテキストの用意 ---------------------------------
+        // --- 描画先の用意 ---------------------------------------------
         // Effekseer 関連は破棄順序 (player → device → adaptor) が決まっているので
         // Window.add には任せず finalize で明示的に invalidate する
-        adaptor = new GLESAdaptor(this);
+        adaptor = createGLHost(this);
         adaptor.setScreenSize(SCREEN_W, SCREEN_H);
         adaptor.makeCurrent();
 
@@ -90,10 +129,13 @@ class EffekseerSample extends Window
         // 生成時のコンテキストがそのまま使われるので makeCurrent 後に生成する
         device = new EffekseerDevice(adaptor);
         Debug.message("EffekseerDevice ready: " + device.deviceInfo.instanceMax
-                      + " instances / VAO=" + device.deviceInfo.vertexArrayObject);
+                      + " instances / VAO=" + device.deviceInfo.vertexArrayObject
+                      + " / backend=" + device.deviceInfo.backend);
 
+        var effectFile = findEffectFile();
+        Debug.message("effect: " + effectFile);
         player = new EffekseerPlayer(device);
-        player.load(EFFECT_FILE, EFFECT_MAGNIFICATION);
+        player.load(effectFile, EFFECT_MAGNIFICATION);
 
         // 配置は画面中央が原点 (X右 / Y下 / ピクセル)。(0,0) で画面中央。
         player.setCoord(0, 0);
@@ -136,7 +178,7 @@ class EffekseerSample extends Window
         if (!player.playing) player.play();
 
         // --- 描画 ----------------------------------------------------
-        // capture のコールバックは GLESAdaptor のコンテキストで実行されるため、
+        // capture のコールバックは adaptor のコンテキストで実行されるため、
         // このクラスのメンバは見えない。必要なものは param 経由で渡す。
         adaptor.capture(dest, onRender, this, 0x00000000);
         dest.update();

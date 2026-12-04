@@ -73,7 +73,7 @@ class EffekseerMotionTest extends Window
         dest.visible = true;
         add(dest);
 
-        adaptor = new GLESAdaptor(this);
+        adaptor = createGLHost(this);   // startup.tjs
         adaptor.setScreenSize(SCREEN_W, SCREEN_H);
         adaptor.makeCurrent();
 

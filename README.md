@@ -241,20 +241,24 @@ imgui / libpng ...）は取得しません。ローカルのチェックアウ�
 
 ## 動作確認
 
-`data/startup.tjs` がそのまま動くサンプルになっています。
-
-1. プロジェクトルートに 32bit の `krkrZ.exe` と ANGLE の
-   `libEGL.dll` / `libGLESv2.dll` を置く
-2. `krkrgles.dll`（同ワークスペースの `../gles`）と本プラグインを x86 でビルド
-3. 起動する（スクリプトは UTF-8 なので `-readencoding` の指定が必要）
+`data/startup.tjs` がそのまま動くサンプルになっています。`data/` を指定して本体を起動します。
 
 ```sh
-krkrZ.exe -readencoding=UTF-8
+krkrz64 data
 ```
+
+- プラグインは本体の通常の探索 (`data/` → exe のフォルダ → `plugin64/` や `plugin/`) で見つけます。
+  krkrz_dev のビルドでは exe の隣の `plugin64/` に出るので、そのまま読めます
+- 描画先は本体内蔵の `GLCompositor` を使います。GL 版の本体でも GPU モードの本体でも同じスクリプトで動き、
+  Windows / Linux / macOS で共通です。`GLCompositor` の無い古い本体では `krkrgles.dll` の `GLESAdaptor` を使います
+- エフェクトは Effekseer 同梱の `Laser01.efkefc` を、configure 済みのビルドツリー
+  (`build/<プリセット>/_deps/effekseer-src`。プラグイン単体のビルドと krkrz_dev のビルドの両方) から探します。
+  別のファイルは `-efkfile=パス` で指定します
+- SJIS 既定の古い本体では `-readencoding=UTF-8` を付けます (スクリプトは UTF-8)
 
 矢印キーで移動、Z/X で拡縮、A/S で回転、Space で再生し直し、P で投影切り替え。
 
-`-shot=out.png` を付けると 60 フレーム進めた結果を PNG に保存して終了します
+`-shot=out` を付けると 60 フレーム進めた結果を PNG に保存して終了します
 （自動確認用）。
 
 ## GLES への差し替え
