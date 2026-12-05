@@ -167,6 +167,14 @@ one of the three substitutions has broken.
   and recreate the manager and renderer. `EffekseerDevice` carries a generation counter;
   `EffekseerEffect` records it at load time and drops its `EffectRef` when it no longer
   matches, so stale effects fail cleanly instead of crashing.
+- **Unreadable assets render silently without them.** If a texture/model file exists but
+  cannot be decoded (e.g. a Git LFS pointer left by a clone without LFS — FetchContent's
+  Effekseer tree has exactly that for `Examples/Resources/Texture/*.png`), Effekseer just
+  draws without it (particles become flat quads). `EffekseerDevice::create()` wraps the
+  renderer's texture / model loaders in `WarnTextureLoader` / `WarnModelLoader`
+  (`src/Effect.cpp`), which log `[krkreffekseer] cannot load texture|model: <path>` as a
+  warning regardless of `verbose`. Missing files are reported separately by
+  `KrkrFileInterface` (`resource not found`).
 - **Vendored glad is modified** in two places (32-bit `khronos_ssize_t`, standalone loader
   disabled). Both are commented in-file and listed in README.md. Re-generating glad means
   re-applying them.

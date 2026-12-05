@@ -195,6 +195,12 @@ Effekseer は「更新したスナップショット」を描画します。そ�
 うまく表示されないときは `device.verbose = true` で資材の解決結果と Effekseer の
 詳細ログが出ます。`device.getGLError()` で GL エラーも確認できます。
 
+テクスチャやモデルのファイルはあるのに中身が読めないとき (壊れた画像や、Git LFS の実体を取らずに
+clone してポインタのテキストのままの画像など) は、Effekseer はその素材抜きで黙って描きます
+(粒子が四角い板になる等)。そのため `verbose` によらず
+`[krkreffekseer] cannot load texture: <パス>` / `cannot load model: <パス>` を警告ログに出します。
+ファイル自体が無いときは `resource not found` が出ます。
+
 ## ビルド
 
 ### 前提

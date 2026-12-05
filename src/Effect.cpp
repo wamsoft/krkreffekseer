@@ -23,6 +23,7 @@
 #include <picojson/picojson.h>
 
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include "Effect.h"
@@ -141,6 +142,51 @@ tTJSVariant MemberOf(const tTJSVariant &object, const tjs_char *name) {
   return result;
 }
 
+//! テクスチャ / モデルの読み込みに失敗したら警告を出すローダの包み。
+//! ファイルが無いときは KrkrFileInterface が "resource not found" を出すが、
+//! ファイルはあっても中身が読めないとき (Git LFS のポインタのままの PNG など) は
+//! Effekseer が何も言わずに素材抜きで描くので、ここで気づけるようにする
+class WarnTextureLoader : public Effekseer::TextureLoader {
+public:
+  explicit WarnTextureLoader(Effekseer::TextureLoaderRef inner) : mInner(std::move(inner)) {}
+  Effekseer::TextureRef Load(const char16_t *path, Effekseer::TextureType type) override {
+    Effekseer::TextureRef t = mInner->Load(path, type);
+    if (t == nullptr) {
+      TVPAddImportantLog(ttstr(TJS_W("[krkreffekseer] cannot load texture: ")) +
+                         ttstr(reinterpret_cast<const tjs_char *>(path)));
+    }
+    return t;
+  }
+  Effekseer::TextureRef Load(const void *data, int32_t size, Effekseer::TextureType type,
+                             bool isMipMapEnabled) override {
+    return mInner->Load(data, size, type, isMipMapEnabled);
+  }
+  void Unload(Effekseer::TextureRef data) override { mInner->Unload(data); }
+
+private:
+  Effekseer::TextureLoaderRef mInner;
+};
+
+class WarnModelLoader : public Effekseer::ModelLoader {
+public:
+  explicit WarnModelLoader(Effekseer::ModelLoaderRef inner) : mInner(std::move(inner)) {}
+  Effekseer::ModelRef Load(const char16_t *path) override {
+    Effekseer::ModelRef m = mInner->Load(path);
+    if (m == nullptr) {
+      TVPAddImportantLog(ttstr(TJS_W("[krkreffekseer] cannot load model: ")) +
+                         ttstr(reinterpret_cast<const tjs_char *>(path)));
+    }
+    return m;
+  }
+  Effekseer::ModelRef Load(const void *data, int32_t size) override {
+    return mInner->Load(data, size);
+  }
+  void Unload(Effekseer::ModelRef data) override { mInner->Unload(data); }
+
+private:
+  Effekseer::ModelLoaderRef mInner;
+};
+
 }  // namespace
 
 // ===========================================================================
@@ -245,8 +291,11 @@ void EffekseerDevice::create() {
   mManager->SetTrackRenderer(mRenderer->CreateTrackRenderer());
 
   // 資材の読み込みはすべて吉里吉里のストレージ経由にする
-  mManager->SetTextureLoader(mRenderer->CreateTextureLoader(mFileInterface));
-  mManager->SetModelLoader(mRenderer->CreateModelLoader(mFileInterface));
+  // (読めなかった素材を警告するため包んでおく)
+  mManager->SetTextureLoader(Effekseer::MakeRefPtr<WarnTextureLoader>(
+      mRenderer->CreateTextureLoader(mFileInterface)));
+  mManager->SetModelLoader(Effekseer::MakeRefPtr<WarnModelLoader>(
+      mRenderer->CreateModelLoader(mFileInterface)));
   // GPU 版はカスタムマテリアル (.efkmat) 未対応 (ローダが nullptr)
   mManager->SetMaterialLoader(mRenderer->CreateMaterialLoader(mFileInterface));
   mManager->SetCurveLoader(Effekseer::MakeRefPtr<Effekseer::CurveLoader>(mFileInterface));
