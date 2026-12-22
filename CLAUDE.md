@@ -209,7 +209,7 @@ meant to be upstreamable, so never put krkrz-specific code in it). `onBeginScene
 engine's command buffer (`TVPGpuBeginExternal`) and current target (`TVPGpuGetCurrentTarget`),
 owns its own depth texture, and uses D3D-style projections (`PerspectiveFovRH` / `OrthographicRH`,
 z 0..1); `onEndScene` calls `EndRendering` then `TVPGpuEndExternal`. Output is always premultiplied.
-Built when `KRKREFFEKSEER_GPU` (default ON for KRKRZ_VARIANT=SDL except Apple/Android/wasm) and the
+Built when `KRKREFFEKSEER_GPU` (default ON for KRKRZ_VARIANT=SDL except Android/wasm) and the
 fetched Effekseer tree has `Dev/Cpp/EffekseerRendererSDLGPU`; otherwise it is dropped with a warning.
 GL calls (`getGLError` etc.) must stay guarded by `mGpu` — glad is not loaded in GPU mode.
 
