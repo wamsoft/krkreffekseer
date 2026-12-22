@@ -128,25 +128,6 @@
                 "VCPKG_CRT_LINKAGE":"dynamic",
                 "VCPKG_LIBRARY_LINKAGE":"static"
             }
-        },
-
-        {
-            "name": "arm64-nx",
-            "displayName": "for nx arm64",
-            "description": "nx arm64 build",
-            "inherits": "default",
-            "architecture": {
-                "value": "arm64",
-                "strategy": "external"
-            },
-            "cacheVariables": {
-                "VCPKG_TARGET_TRIPLET":"arm64-nx",
-                "VCPKG_TARGET_ARCHITECTURE":"arm64",
-                "VCPKG_CRT_LINKAGE":"dynamic",
-                "VCPKG_LIBRARY_LINKAGE":"static",
-                "VCPKG_CMAKE_SYSTEM_NAME":"NX",
-                "VCPKG_ENV_PASSTHROUGH":"NINTENDO_SDK_ROOT"
-            }
         }
     ],
 
@@ -170,10 +151,6 @@
         {
             "name": "x64-android",
             "configurePreset": "x64-android"
-        },
-        {
-            "name": "arm64-nx",
-            "configurePreset": "arm64-nx"
         }
     ]
 }
