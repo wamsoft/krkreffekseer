@@ -207,7 +207,7 @@ clone してポインタのテキストのままの画像など) は、Effekseer
 
 - Visual Studio (MSVC, C++17) / CMake 3.16+ / Ninja
 - [vcpkg](https://github.com/microsoft/vcpkg)（`VCPKG_ROOT` 環境変数を設定）
-  - `vcpkg.json` のマニフェストで `minizip-ng`（`.efkzip` 用）と
+  - `vcpkg.json` のマニフェストで `minizip-ng`（`.efkzip` 用。zlib の機能だけ）と
     `picojson`（`effect.json` 用）が自動導入されます
 - 兄弟ディレクトリとして `../tp_stub` と `../ncbind`
   （`tp_stub` の位置は `-DTPSTUB_DIR=...` で変更可）
