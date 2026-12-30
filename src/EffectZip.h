@@ -2,6 +2,7 @@
 #define __KRKR_EFFEKSEER_ZIP_H__
 
 #include <ncbind.hpp>
+#include <krkrz_zip.h>
 
 #include <string>
 #include <vector>
@@ -14,13 +15,10 @@
  * (拡張子 .efkzip)。ZIP 自体の読み出しは吉里吉里のストレージ経由なので、
  * XP3 アーカイブの中に置かれた .efkzip もそのまま開ける。
  *
- * 構造は ../live2d の zipinfo.{h,cpp} に準ずる。
+ * 読めるのは無圧縮か deflate の ZIP (一般的なツールの既定)。
  */
 class EffekseerZip {
  public:
-  EffekseerZip();
-  ~EffekseerZip();
-
   //! 先頭 4 バイトが ZIP のシグネチャ (PK\x03\x04) か
   static bool IsZip(const void *buffer, size_t size);
 
@@ -36,19 +34,20 @@ class EffekseerZip {
 
   void close();
 
-  bool isOpened() const { return mZipFile != nullptr; }
+  bool isOpened() const { return mZip.isOpened(); }
 
   //! 開いている ZIP のストレージ名
   const ttstr &getStorage() const { return mStorage; }
 
-  //! ZIP 内にファイルが存在するか (大文字小文字は区別しない)
+  //! ZIP 内にファイルが存在するか (ASCII の大文字小文字は区別しない)
   bool exists(const std::string &name);
 
   /**
    * ZIP 内のファイルをメモリへ展開する
    * @param name ZIP 内のパス
    * @param out  展開先
-   * @return 成功したら true
+   * @return 成功したら true。項目があっても読めないとき (壊れている・対応外の圧縮方式) は
+   *         理由をログに出して false
    */
   bool read(const std::string &name, std::vector<tjs_uint8> &out);
 
@@ -61,7 +60,7 @@ class EffekseerZip {
 
  private:
   ttstr mStorage;
-  void *mZipFile;  //< unzFile
+  krkrz_zip::Reader mZip;
 };
 
 #endif  // __KRKR_EFFEKSEER_ZIP_H__

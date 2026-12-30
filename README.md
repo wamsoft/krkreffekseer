@@ -100,6 +100,9 @@ player.load("pack.efkzip", 100, "b.efkefc"); // 中のファイルを明示指�
 - ZIP 自体は吉里吉里のストレージ経由で開くので、XP3 アーカイブ内に置いても動きます。
 - 資材は ZIP 内の相対パスで解決され、見つからなければファイル名だけでも探します
   （フォルダ構造を無視して固めた ZIP でも動く）。
+- ZIP は**無圧縮か deflate** で作ってください（一般的なツールの既定のままで構いません）。
+  bzip2 / LZMA / zstd などの圧縮方式と、パスワード付きの ZIP は読めません。
+  読めない項目や壊れた項目があると、警告ログに名前が出ます。
 
 簡単なエフェクトであれば、簡易パーティクルエディタ
 [ParticleEdit](https://github.com/wamsoft/particleedit) でブラウザから作って
@@ -207,10 +210,10 @@ clone してポインタのテキストのままの画像など) は、Effekseer
 
 - Visual Studio (MSVC, C++17) / CMake 3.16+ / Ninja
 - [vcpkg](https://github.com/microsoft/vcpkg)（`VCPKG_ROOT` 環境変数を設定）
-  - `vcpkg.json` のマニフェストで `minizip-ng`（`.efkzip` 用。zlib の機能だけ）と
+  - `vcpkg.json` のマニフェストで `zlib`（`.efkzip` 用）と
     `picojson`（`effect.json` 用）が自動導入されます
 - 兄弟ディレクトリとして `../tp_stub` と `../ncbind`
-  （`tp_stub` の位置は `-DTPSTUB_DIR=...` で変更可）
+  （`tp_stub` の位置は `-DTPSTUB_DIR=...` で変更可。`krkrz_zip.h` を含む版が必要）
 - Effekseer 本体（configure 時に **FetchContent** で自動取得。submodule ではありません。取得元は
   本家に SDL_GPU 版の描画部を足した fork <https://github.com/wtnbgo/Effekseer> の `sdlgpu` ブランチ）
 

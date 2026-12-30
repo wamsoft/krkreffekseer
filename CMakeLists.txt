@@ -25,8 +25,8 @@ option(KRKREFFEKSEER_GPU "Build the SDL_GPU renderer path" ${_KRKREFFEKSEER_GPU_
 # Effekseer ランタイム (FetchContent で取得したソースからビルド)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/EffekseerLib.cmake)
 
-# .efkzip (エフェクト一式を固めた ZIP) の読み出しに使用
-find_package(minizip-ng CONFIG REQUIRED)
+# .efkzip (エフェクト一式を固めた ZIP) の読み出しに使用 (tp_stub の krkrz_zip.h)
+find_package(ZLIB REQUIRED)
 
 # .efkzip に同梱された付属情報 (effect.json) の読み出しに使用。
 # ヘッダだけのライブラリで CMake の設定ファイルを持たないので、
@@ -53,5 +53,5 @@ krkrz_plugin(krkreffekseer
     LIBRARIES
         effekseer_runtime
         effekseer_glad
-        MINIZIP::minizip-ng
+        ZLIB::ZLIB
 )

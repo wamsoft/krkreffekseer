@@ -183,8 +183,7 @@ one of the three substitutions has broken.
 
 An Effekseer effect is `.efkefc` + textures/models, so a single-file bundle matters for
 packaging. `.efkzip` is a plain ZIP of the effect and its resources, mirroring how the
-Live2D plugin handles `.l2d` (see `../live2d/zipinfo.{h,cpp}` — the minizip-ng I/O
-callback approach here is copied from it).
+Live2D plugin handles `.l2d` (stored / deflate entries only, no encryption).
 
 A `.efkzip` may also carry **`effect.json`**, read automatically on load and exposed as
 `effect.meta` (picojson -> TJS dictionary). Only two keys are given meaning — `dynamicInputs`
@@ -195,8 +194,8 @@ values and compiled bytecode — so names have to travel beside it. picojson is 
 `find_path` rather than `find_package`: it is header-only and ships no CMake config, matching
 how krkrz_dev consumes it.
 
-`EffekseerZip` (`src/EffectZip.{h,cpp}`) drives minizip-ng through `iTJSBinaryStream`, so
-a `.efkzip` inside an XP3 archive opens fine. On load, `materialPath` is set to
+`EffekseerZip` (`src/EffectZip.{h,cpp}`) reads the ZIP with `krkrz_zip.h` from `tp_stub` (header-only, zlib) through
+`iTJSBinaryStream`, so a `.efkzip` inside an XP3 archive opens fine. On load, `materialPath` is set to
 `"<zip storage name>/"`; Effekseer then requests resources with that prefix, and
 `KrkrFileInterface` recognises the prefix and serves them from the registered zip.
 The zip is only registered for the duration of `Effect::Create` / `ReloadResources`.
@@ -218,7 +217,7 @@ GL calls (`getGLError` etc.) must stay guarded by `mGpu` — glad is not loaded 
 - `src/Effect.{h,cpp}` — the three TJS classes and all ncbind registration
 - `src/EffectFile.{h,cpp}` — `Effekseer::FileInterface` over `TVPCreateStream`
   (XP3-aware, resolves `.efkzip` entries, falls back to basename lookup)
-- `src/EffectZip.{h,cpp}` — ZIP reader for `.efkzip` (minizip-ng via vcpkg manifest)
+- `src/EffectZip.{h,cpp}` — ZIP reader for `.efkzip` (wraps `tp_stub/krkrz_zip.h`)
 - `src/GLHook.{h,cpp}` — glad load + `wglGetProcAddress` replacement
 - `compat/` — include shims and the `/FI` hook header
 - `cmake/EffekseerLib.cmake` — Effekseer runtime build definition
