@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "utils.hpp"
+#include "krkrz_log.h"
 
 namespace {
 
@@ -62,11 +63,11 @@ bool EffekseerZip::read(const std::string &name, std::vector<tjs_uint8> &out) {
   TVPUtf8ToUtf16(entryName, entry->name);
   const ttstr path = mStorage + ttstr(TJS_W("/")) + ttstr(entryName.c_str());
   if (result == krkrz_zip::RESULT_UNSUPPORTED) {
-    TVPAddImportantLog(ttstr(TJS_W("[krkreffekseer] unsupported zip entry (method ")) +
+    KRKRZ_LOG_ERROR(ttstr(TJS_W("unsupported zip entry (method ")) +
                        ttstr((tjs_int)entry->method) +
                        ((entry->flags & 1) ? TJS_W(", encrypted): ") : TJS_W("): ")) + path);
   } else {
-    TVPAddImportantLog(ttstr(TJS_W("[krkreffekseer] broken zip entry: ")) + path);
+    KRKRZ_LOG_ERROR(ttstr(TJS_W("broken zip entry: ")) + path);
   }
   return false;
 }

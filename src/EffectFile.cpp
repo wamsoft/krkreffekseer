@@ -13,6 +13,7 @@
 #include "EffectFile.h"
 #include "EffectZip.h"
 #include "utils.hpp"
+#include "krkrz_log.h"
 
 namespace {
 
@@ -98,7 +99,7 @@ Effekseer::FileReaderRef KrkrFileInterface::OpenRead(const char16_t *path) {
   if (reader == nullptr) {
     // Effekseer 側はここで失敗しても致命的な扱いをしないが、
     // 資材の取りこぼしは原因が分かりにくいのでログへ残す。
-    TVPAddLog(ttstr(TJS_W("[krkreffekseer] resource not found: ")) +
+    KRKRZ_LOG_WARNING(ttstr(TJS_W("resource not found: ")) +
               TVPU16ToTtstr(path));
   }
   return reader;
@@ -161,7 +162,7 @@ Effekseer::FileReaderRef KrkrFileInterface::tryOpenFromZip(const ttstr &name) {
     }
     if (ok) {
       if (Verbose) {
-        TVPAddLog(ttstr(TJS_W("[krkreffekseer] open ")) + name +
+        KRKRZ_LOG_INFO(ttstr(TJS_W("open ")) + name +
                   ttstr(TJS_W(" -> zip ok")));
       }
       // MakeRefPtr は引数を forward しないので直接構築する (move で渡すため)
@@ -192,14 +193,14 @@ Effekseer::FileReaderRef KrkrFileInterface::TryOpenRead(const char16_t *path) {
     if (!base.IsEmpty() && base != name) {
       stream = TryCreateStream(base);
       if (stream && Verbose) {
-        TVPAddLog(ttstr(TJS_W("[krkreffekseer] open ")) + name +
+        KRKRZ_LOG_INFO(ttstr(TJS_W("open ")) + name +
                   ttstr(TJS_W(" -> fallback ")) + base);
       }
     }
   }
 
   if (Verbose) {
-    TVPAddLog(ttstr(TJS_W("[krkreffekseer] open ")) + name +
+    KRKRZ_LOG_INFO(ttstr(TJS_W("open ")) + name +
               (stream ? ttstr(TJS_W(" -> ok")) : ttstr(TJS_W(" -> FAILED"))));
   }
   if (!stream) return nullptr;

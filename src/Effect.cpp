@@ -31,6 +31,7 @@
 #include "EffectZip.h"
 #include "GLHook.h"
 #include "utils.hpp"
+#include "krkrz_log.h"
 
 namespace {
 
@@ -65,7 +66,10 @@ void SetupLogger() {
     }
     tjs_string msg;
     if (TVPUtf8ToUtf16(msg, message)) {
-      TVPAddLog(ttstr(TJS_W("[Effekseer] ")) + ttstr(msg.c_str()));
+      const ttstr line = ttstr(TJS_W("Effekseer: ")) + ttstr(msg.c_str());
+      if (type == Effekseer::LogType::Error) KRKRZ_LOG_ERROR(line);
+      else if (type == Effekseer::LogType::Warning) KRKRZ_LOG_WARNING(line);
+      else KRKRZ_LOG_INFO(line);
     }
   });
 }
@@ -152,7 +156,7 @@ public:
   Effekseer::TextureRef Load(const char16_t *path, Effekseer::TextureType type) override {
     Effekseer::TextureRef t = mInner->Load(path, type);
     if (t == nullptr) {
-      TVPAddImportantLog(ttstr(TJS_W("[krkreffekseer] cannot load texture: ")) +
+      KRKRZ_LOG_ERROR(ttstr(TJS_W("cannot load texture: ")) +
                          ttstr(reinterpret_cast<const tjs_char *>(path)));
     }
     return t;
@@ -173,7 +177,7 @@ public:
   Effekseer::ModelRef Load(const char16_t *path) override {
     Effekseer::ModelRef m = mInner->Load(path);
     if (m == nullptr) {
-      TVPAddImportantLog(ttstr(TJS_W("[krkreffekseer] cannot load model: ")) +
+      KRKRZ_LOG_ERROR(ttstr(TJS_W("cannot load model: ")) +
                          ttstr(reinterpret_cast<const tjs_char *>(path)));
     }
     return m;
@@ -547,7 +551,7 @@ bool EffekseerDevice::beginGpuScene() {
   info.size = sizeof(info);
   if (!TVPGpuGetCurrentTarget(&info) || !info.texture ||
       !(info.flags & TVP_GPU_TEXTURE_RENDER_TARGET)) {
-    if (gVerbose) TVPAddLog(TJS_W("Effekseer: no GPU render target (call inside a capture callback)"));
+    if (gVerbose) KRKRZ_LOG_INFO(TJS_W("no GPU render target (call inside a capture callback)"));
     return false;
   }
 
@@ -575,7 +579,7 @@ bool EffekseerDevice::beginGpuScene() {
     mGpuDepthH = info.memoryHeight;
     if (!mGpuDepth) {
       mGpuDepthW = mGpuDepthH = 0;
-      TVPAddLog(ttstr(TJS_W("Effekseer: cannot create depth texture: ")) + ttstr(SDL_GetError()));
+      KRKRZ_LOG_ERROR(ttstr(TJS_W("cannot create depth texture: ")) + ttstr(SDL_GetError()));
       return false;
     }
   }
