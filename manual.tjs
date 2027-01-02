@@ -76,6 +76,9 @@
  */
 class EffekseerDevice {
 
+    const EffekseerProjectionOrthographic = 0; // 平行投影 (projectionMode の値)
+    const EffekseerProjectionPerspective = 1;  // 透視投影 (projectionMode の値)
+
     /**
      * コンストラクタ
      * @param oglbase GLGetProcAddress を保持するオブジェクト (GetProcAddress提供元)
@@ -245,6 +248,23 @@ class EffekseerDevice {
     property drawCallCount;       // 読み出し専用: 直近のドローコール数
     property drawVertexCount;     // 読み出し専用: 直近の頂点数
     property deviceInfo;          // 読み出し専用: 設定値一式(辞書)
+
+    /**
+     * 現在の GL ステート (読み出し専用、調査用)
+     * エフェクトが動いているのに何も描かれないときの切り分けに使う辞書。
+     * framebuffer / viewportX / viewportY / viewportW / viewportH / scissorTest / scissorW / scissorH /
+     * depthTest / stencilTest / cullFace / blend / colorMask / glError を持つ。
+     * SDL_GPU 版では void になる。
+     */
+    property glState;
+
+    /**
+     * 現在のフレームバッファを読み戻して内容を要約する (調査用)
+     * 描いたものがフレームバッファに写っているかを確かめるのに使う。数十ラインだけを抜き取って調べる。
+     * @return 辞書。nonzero = 0 でない画素の数、maxLum = R+G+B の最大値、maxAlpha = アルファの最大値、
+     *   glError = GL エラーコード。SDL_GPU 版では void
+     */
+    function probeFrameBuffer();
 }
 
 /**

@@ -31,11 +31,11 @@ threepp プラグインの `GLRenderer` に渡すものと同じ、と考える�
 `EffekseerDevice` は生成時にカレントだった GL コンテキストに対して初期化されます。
 `onBeginScene` / `onEndScene` / `render` も同じコンテキストで呼び出してください。
 
-### GPU モード (SDL_GPU)
+### SDL_GPU 版の本体で使う
 
-本体が GPU モード (`KRKRZ_CANVAS_GPU` のビルドで GPUDrawDevice を使う状態) のときは、GL を使わず
+本体が SDL_GPU 版 (`KRKRZ_CANVAS_GPU` のビルドで GPUDrawDevice を使う状態) のときは、GL を使わず
 SDL_GPU で描きます。スクリプトは GL 版と同じで、`EffekseerDevice` には本体の `GLCompositor` などを
-そのまま渡せます (GPU モードでは `GLGetProcAddress` は見ません)。`onBeginScene` で本体のコマンドバッファと
+そのまま渡せます (SDL_GPU 版では `GLGetProcAddress` は見ません)。`onBeginScene` で本体のコマンドバッファと
 今の Canvas の描画先 (`GLCompositor.capture` のコールバック中など) を借り、`onEndScene` で返します。
 `deviceInfo.backend` が `"sdlgpu"` / `"gl"` のどちらで描いているかを返します。
 
@@ -45,7 +45,7 @@ SDL_GPU で描きます。スクリプトは GL 版と同じで、`EffekseerDevi
 - 深度バッファはプラグインが自分で持ち、`clearDepth` が真ならシーンの最初にクリアします
 - 本体の描画先は premultiplied α なので、`premultipliedAlpha` の設定によらず premultiplied で書き込みます
 - GPU 版に無いもの: カスタムマテリアル (`.efkmat`)、GPU パーティクル、`getGLError` / `getGLState` /
-  `probeFrameBuffer` (GPU モードでは 0 / void)、家庭用ゲーム機の専用形式のシェーダー
+  `probeFrameBuffer` (SDL_GPU 版では 0 / void)、家庭用ゲーム機の専用形式のシェーダー
 
 ## 使い方（概略）
 
@@ -260,7 +260,7 @@ krkrz64 data
 
 - プラグインは本体の通常の探索 (`data/` → exe のフォルダ → `plugin64/` や `plugin/`) で見つけます。
   krkrz_dev のビルドでは exe の隣の `plugin64/` に出るので、そのまま読めます
-- 描画先は本体内蔵の `GLCompositor` を使います。GL 版の本体でも GPU モードの本体でも同じスクリプトで動き、
+- 描画先は本体内蔵の `GLCompositor` を使います。GL 版の本体でも SDL_GPU 版の本体でも同じスクリプトで動き、
   Windows / Linux / macOS で共通です。`GLCompositor` の無い古い本体では `krkrgles.dll` の `GLESAdaptor` を使います
 - エフェクトは Effekseer 同梱のサンプル `Laser01.efkefc` (とテクスチャ 3 枚) です。素材はリポジトリに入れず、
   `data/fetch_samples.py` (Python 3 の標準ライブラリのみ) が Effekseer の公式リポジトリ
